@@ -13,12 +13,24 @@
     .later { color: #cbd5e1; }
     .muted { color: #94a3b8; line-height: 1.6; }
     .stamp { color: #93c5fd; font-size: 12px; margin-top: -8px; }
+    .stamp + .stamp { margin-top: 6px; }
     code { color: #bfdbfe; }
   </style>
 </head>
 <body>
   <h1>Roadmap</h1>
-  <div class="stamp">Last updated: April 04, 2026 (v2.1)</div>
+  <div class="stamp">Installed: Mod Update Checker <span data-extension-version></span></div>
+  <div class="stamp">Last updated: December 30, 2026 (v3.0)</div>
+
+  <div class="card">
+    <h2>Added in v3.0</h2>
+    <ul class="fixed">
+      <li><code>Update My Mods Folder</code> and <code>Save as ZIP</code> for updating a full pack.</li>
+      <li>Exact file matching for renamed mods.</li>
+      <li>Alternatives and status reasons in the scan results.</li>
+      <li>Dark and light toggle in the scan results.</li>
+    </ul>
+  </div>
 
   <div class="card">
     <h2>Fixed in v2.1</h2>
@@ -43,5 +55,6 @@
       I will add more based on personal need and issue feedback on GitHub.
     </div>
   </div>
+  <script src="version.js"></script>
 </body>
 </html>

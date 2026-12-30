@@ -1,6 +1,6 @@
 # Mod Update Checker
 
-Version 2.1
+Version 3.0
 
 A Chromium-based extension that scans Minecraft modpacks and helps map mods to a selected target Minecraft version.
 
@@ -34,6 +34,13 @@ The results table shows:
   - `Site - Source` for project pages
 - Export to `.meta4` for JDownloader2
 - `Download All` for filtered direct links
+- `Update My Mods Folder` with a backup ZIP
+- `Save as ZIP` for the full updated pack
+- Exact file matching for renamed mods
+- Alternatives for mods with no match
+- Status reasons for each mod
+- Dark and light toggle in the results
+- Update popup for new GitHub releases
 - Theme support:
   - Light
   - Dark
@@ -90,6 +97,22 @@ If `Prefer Additional Sources over Modrinth/CurseForge` is enabled, those source
 
 ---
 
+## Interface Preview
+
+### Panel
+
+<img width="380" alt="Mod Update Checker panel" src="Images/preview-panel.png" />
+
+### Scan Results
+
+<img width="840" alt="Mod Update Checker scan results in dark mode" src="Images/preview-results-dark.png" />
+
+### Light Mode
+
+<img width="840" alt="Mod Update Checker scan results in light mode" src="Images/preview-results-light.png" />
+
+---
+
 ## Installation
 
 1. Download or clone this repository.
@@ -109,6 +132,7 @@ If `Prefer Additional Sources over Modrinth/CurseForge` is enabled, those source
 5. Upload ZIP or Folder.
 6. Review and filter results.
 7. Export `.meta4` or use `Download All`.
+8. Use `Update My Mods Folder` or `Save as ZIP` to update the whole pack.
 
 ---
 
@@ -117,14 +141,14 @@ If `Prefer Additional Sources over Modrinth/CurseForge` is enabled, those source
 - This tool assists discovery and matching. It does not guarantee full pack compatibility.
 - Some mods may not have files for the selected target version.
 - If CurseForge API is not configured, CurseForge rows can show `ADD CURSEFORGE API`.
-- Version `26.1` is included in the default version database.
+- Version `26.4.1` is included in the default version database.
 - If you want something added, please open a GitHub issue.
 
 ---
 
 ## Release Status
 
-Current stable release: `2.1`
+Current stable release: `3.0`
 
 For full release history, see [CHANGELOG.md](./CHANGELOG.md).
 

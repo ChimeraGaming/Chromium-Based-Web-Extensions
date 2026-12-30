@@ -8,12 +8,15 @@
     h3 { margin: 0 0 8px; }
     p { margin: 0 0 10px; color: #d1d5db; line-height: 1.45; }
     a { color: #93c5fd; }
+    [data-extension-update]:empty { display: none; }
   </style>
 </head>
 <body>
-  <h3>Mod Update Checker v2.1</h3>
+  <h3>Mod Update Checker <span data-extension-version></span></h3>
+  <p data-extension-update></p>
   <p>Open Modrinth or CurseForge and use the page panel to pick a scan mode, set the target version, and scan a ZIP or folder.</p>
   <p><a href="options.html" target="_blank">Open settings</a></p>
   <p><a href="roadmap.html" target="_blank">Open roadmap</a></p>
+  <script src="version.js"></script>
 </body>
 </html>

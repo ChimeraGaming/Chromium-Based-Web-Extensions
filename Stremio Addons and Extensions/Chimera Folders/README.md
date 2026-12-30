@@ -6,7 +6,7 @@
 
 Organize your **Stremio Web** library with personal folders, a dark interface, fast navigation tools, and full backup and restore support.
 
-![Version](https://img.shields.io/badge/version-4.1.0-blueviolet)
+![Version](https://img.shields.io/badge/version-5.0.0-blueviolet)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 ![Made With](https://img.shields.io/badge/made%20with-%E2%9D%A4-red)
 
@@ -24,7 +24,21 @@ Organize your **Stremio Web** library with personal folders, a dark interface, f
 - Collapse the sidebar for cleaner browsing
 - Pin or unpin the sidebar with hover behavior
 - Switch between left sidebar, right sidebar, and a draggable folder window view
+- Use Compact Folder View for a smaller folder window
+- Switch between profiles with tabs
 - Close the panel and reopen it from the page launcher
+- Drag the page launcher anywhere on the page
+- Remember folder window and launcher positions after reloads
+- Add titles from posters with a quick add button
+- Import titles from your Stremio library
+- View cover images, watch progress, and season and episode counts on saved titles
+- Sort saved titles or pick one at random
+- Undo removed titles
+- Set custom colors and icons for folders
+- Lock and encrypt folders with PINs or passwords
+- Restore folders from automatic backups
+- View Trakt Scrobbling+ status and Trakt watched marks
+- Get a popup when a new version is available
 - Toggle fullscreen auto hide from settings
 - Search folders and saved titles from the sidebar
 - Use Edit mode to rename folders and saved titles
@@ -33,11 +47,23 @@ Organize your **Stremio Web** library with personal folders, a dark interface, f
 - Remember folder collapse state after reloads and exports
 - Open a dedicated settings tab from the sidebar
 - Export and import folders, saved links, and extension settings
-- Open the Stremio community Discord from the sidebar
+- Open the Stremio community Discord from the settings page
 - Open the GitHub project link from the UI
 - Run with no external dependencies
 
 Fully optimized for [web.stremio.com](https://web.stremio.com/).
+
+---
+
+## Interface Preview
+
+### Folder Panel
+
+<img width="960" alt="Chimera Folders panel in Stremio Web" src="Images/folder-panel.png" />
+
+### Settings
+
+<img width="960" alt="Chimera Folders settings page" src="Images/settings.png" />
 
 ---
 
@@ -97,6 +123,13 @@ Note: Firefox only supports temporary installation unless the extension is submi
 
 ## Recent Highlights
 
+- Added a redesigned side panel and settings page
+- Added encrypted folder locks and automatic backups
+- Added Stremio library import and a quick add button on posters
+- Added cover images, watch progress, and season and episode counts
+- Added Trakt Scrobbling+ status and Trakt watched marks
+- Added an update popup for new GitHub releases
+- Fixed saving and title detection for Stremio Web 6
 - Added Edit mode for folder renaming, title renaming, folder reordering, and drag and drop moves
 - Added sidebar search and saved collapse state so larger libraries stay manageable
 - Added view settings for left sidebar, right sidebar, and draggable folder window layouts
@@ -109,8 +142,16 @@ Note: Firefox only supports temporary installation unless the extension is submi
 - Improved the project structure for public GitHub releases
 - Connected the missing Create Folder button so the sidebar flow works correctly
 
+## Trakt Setup
+
+1. Create an app at [trakt.tv/oauth/applications](https://trakt.tv/oauth/applications) with `urn:ietf:wg:oauth:2.0:oob` as the redirect URI.
+2. Open the Chimera Folders settings tab and select **Trakt**.
+3. Paste the Client ID and click **Connect Trakt**.
+4. Enter the code on Trakt.
+
 ## Upgrade Notes
 
+- Version 5.0.0 encrypts locked folders, and their titles cannot be recovered if both the folder PIN and master PIN are lost
 - Version 4.1.0 migrates existing folder data into extension storage the next time you open `web.stremio.com`
 - After migrating once, use the new sidebar settings button to create or restore backups
 - Edit mode now handles folder reordering, cross-folder title moves, and saved title renaming

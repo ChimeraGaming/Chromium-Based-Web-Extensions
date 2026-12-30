@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chimera Folders</title>
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main>
+<header>
+<img src="/icon.png" alt="">
+<div><h1>Chimera Folders</h1><p>App Addon 0.4.0</p></div>
+</header>
+<p id="message" role="status" hidden></p>
+
+<section id="save-view" hidden>
+<h2 id="save-title">Save to a folder</h2>
+<div id="save-list"></div>
+<p id="save-empty" hidden>Make a folder first.</p>
+<p><a id="save-link" class="button quiet" href="#">Edit folders</a></p>
+</section>
+
+<div id="edit-view" hidden>
+<section>
+<h2>Your folders</h2>
+<form id="new-form" class="line">
+<input id="new-name" type="text" maxlength="80" placeholder="Folder name" aria-label="Folder name" autocomplete="off">
+<button type="submit">New Folder</button>
+</form>
+<div id="folders"></div>
+<p id="empty">Make your first folder, then add movies and shows to it.</p>
+</section>
+
+<section id="install" hidden>
+<h2>Add to Stremio</h2>
+<p id="changed" class="notice" hidden>Your folder list changed. Install again and select <b>Upgrade</b> in Stremio.</p>
+<div class="line">
+<a id="install-app" class="button" href="#">Install in the Stremio app</a>
+<a id="install-web" class="button quiet" href="#" target="_blank" rel="noopener noreferrer">Install in Stremio Web</a>
+<button id="copy" class="quiet" type="button">Copy link</button>
+</div>
+<p>Use the same Stremio account on your other devices to see your folders there.</p>
+<label class="check"><input id="save-button" type="checkbox"> <span>Show <b>Save to a folder</b> in Stremio</span></label>
+<p>Anyone with your link can see and change your folders, so keep it private.</p>
+</section>
+
+<section>
+<h2>Import</h2>
+<p>Already use the Chimera Folders web extension? Choose its backup file. Locked folders are left out.</p>
+<input id="import" type="file" accept=".json,application/json" aria-label="Backup file">
+</section>
+</div>
+
+<dialog id="search">
+<div class="line head"><h2 id="search-title">Add titles</h2><button id="search-close" class="quiet" type="button">Done</button></div>
+<input id="search-text" type="search" placeholder="Search movies and shows" aria-label="Search movies and shows" autocomplete="off">
+<div id="results"></div>
+</dialog>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

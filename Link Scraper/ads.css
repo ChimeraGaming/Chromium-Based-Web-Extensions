@@ -1,0 +1,16 @@
+html:not([data-cg-ads-allowed]) :is(
+  .adsbygoogle,
+  .google-auto-placed,
+  .advert-wrap,
+  .widget-ad,
+  .ad-script,
+  .rb-cookie,
+  iframe[id^="google_ads_iframe"],
+  iframe[id^="aswift_"],
+  iframe[src*="googlesyndication.com"],
+  iframe[src*="doubleclick.net"]
+) {
+  display: none !important;
+  clip-path: inset(50%) !important;
+  pointer-events: none !important;
+}

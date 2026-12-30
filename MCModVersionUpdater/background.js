@@ -1,3 +1,5 @@
+importScripts("jar-tools.js");
+
 const DEFAULT_OPTIONS = {
   includeBeta: false,
   includeAlpha: false,
@@ -12,6 +14,7 @@ const DEFAULT_OPTIONS = {
   preferAdditionalSources: false,
   additionalSourceUrls: [],
   minecraftVersionDatabase: [
+    "26.4.1","26.4","26.3","26.2","26.1.2",
     "26.1.1",
     "26.1",
     "1.21.11","1.21.10","1.21.9","1.21.8","1.21.7","1.21.6","1.21.5","1.21.4","1.21.3","1.21.2","1.21.1","1.21",
@@ -48,13 +51,6 @@ function sanitizeMinecraftVersionDatabase(versions) {
     seen.add(clean);
     return true;
   });
-}
-
-function normalizeArrayBuffer(input) {
-  if (input instanceof ArrayBuffer) return input;
-  if (Array.isArray(input)) return new Uint8Array(input).buffer;
-  if (input && Array.isArray(input.data)) return new Uint8Array(input.data).buffer;
-  throw new Error("ZIP payload was not received as binary data");
 }
 
 function textFromBytes(bytes) { return new TextDecoder().decode(bytes); }
@@ -218,69 +214,6 @@ function buildVersionSearchPath(versionDatabase, targetVersion, detectedVersion,
   return db.slice(start);
 }
 
-async function readZipEntries(arrayBuffer) {
-  const buffer = normalizeArrayBuffer(arrayBuffer);
-  const bytes = new Uint8Array(buffer);
-  const view = new DataView(buffer);
-
-  function readU16(offset) { return view.getUint16(offset, true); }
-  function readU32(offset) { return view.getUint32(offset, true); }
-
-  function findEndOfCentralDirectory() {
-    for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
-      if (bytes[i]===0x50 && bytes[i+1]===0x4b && bytes[i+2]===0x05 && bytes[i+3]===0x06) return i;
-    }
-    throw new Error("Could not find ZIP central directory");
-  }
-
-  async function inflateRaw(data) {
-    if (typeof DecompressionStream === "undefined") throw new Error("This browser does not support DecompressionStream");
-    const ds = new DecompressionStream("deflate-raw");
-    const stream = new Blob([data]).stream().pipeThrough(ds);
-    const result = await new Response(stream).arrayBuffer();
-    return new Uint8Array(result);
-  }
-
-  const eocdOffset = findEndOfCentralDirectory();
-  const centralDirSize = readU32(eocdOffset + 12);
-  const centralDirOffset = readU32(eocdOffset + 16);
-  const decoder = new TextDecoder();
-  const entries = [];
-  let ptr = centralDirOffset;
-
-  while (ptr < centralDirOffset + centralDirSize) {
-    const sig = readU32(ptr);
-    if (sig !== 0x02014b50) break;
-
-    const compressionMethod = readU16(ptr + 10);
-    const compressedSize = readU32(ptr + 20);
-    const fileNameLength = readU16(ptr + 28);
-    const extraLength = readU16(ptr + 30);
-    const commentLength = readU16(ptr + 32);
-    const localHeaderOffset = readU32(ptr + 42);
-
-    const nameStart = ptr + 46;
-    const fileName = decoder.decode(bytes.slice(nameStart, nameStart + fileNameLength));
-
-    const localSig = readU32(localHeaderOffset);
-    if (localSig !== 0x04034b50) throw new Error("Invalid local file header");
-
-    const localNameLength = readU16(localHeaderOffset + 26);
-    const localExtraLength = readU16(localHeaderOffset + 28);
-    const dataStart = localHeaderOffset + 30 + localNameLength + localExtraLength;
-    const compressedData = bytes.slice(dataStart, dataStart + compressedSize);
-
-    let fileData = null;
-    if (compressionMethod === 0) fileData = compressedData;
-    else if (compressionMethod === 8) fileData = await inflateRaw(compressedData);
-
-    entries.push({ fileName, compressionMethod, data: fileData });
-    ptr += 46 + fileNameLength + extraLength + commentLength;
-  }
-
-  return entries;
-}
-
 async function cachedFetchJson(url, cacheKey, headers = {}) {
   const key = `cache_${cacheKey}`;
   const now = Date.now();
@@ -331,12 +264,77 @@ function modrinthHeaders(apiKey) {
   return headers;
 }
 
-async function modrinthSearch(query, apiKey, limit = 5) {
+const RELEASES_URL = "https://api.github.com/repos/ChimeraGaming/Chromium-Based-Web-Extensions/releases?per_page=100";
+const RELEASE_NAMES = ["mcmodversionupdater", "modupdatechecker"];
+
+function releaseVersion(release) {
+  const read = (text) => String(text || "").match(/\d+(?:\.\d+)*/)?.[0] || "";
+  return read(release.tag_name) || read(release.name);
+}
+
+function isNewerRelease(a, b) {
+  const [left, right] = [a, b].map((version) => version.split(".").map(Number));
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    if ((left[i] || 0) !== (right[i] || 0)) return (left[i] || 0) > (right[i] || 0);
+  }
+  return false;
+}
+
+function pickNewestRelease(releases) {
+  const plain = (text) => String(text || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  let newest = null;
+  for (const release of releases) {
+    if (release.draft || release.prerelease) continue;
+    if (!RELEASE_NAMES.some((name) => plain(release.name).includes(name) || plain(release.tag_name).includes(name))) continue;
+    const version = releaseVersion(release);
+    if (version && (!newest || isNewerRelease(version, newest.version))) newest = { version, url: String(release.html_url || "") };
+  }
+  return newest;
+}
+
+async function checkForUpdate() {
+  const { updateCheck, updateSkipped, updateLaterUntil = 0 } = await getLocalStorage(["updateCheck", "updateSkipped", "updateLaterUntil"]);
+  let newest = updateCheck?.newest || null;
+  const wait = updateCheck?.failed ? 1000 * 60 * 30 : 1000 * 60 * 60 * 6;
+  if (!updateCheck || Date.now() - updateCheck.ts > wait) {
+    let failed = false;
+    try {
+      const response = await fetch(RELEASES_URL, { headers: { Accept: "application/vnd.github+json" }, cache: "no-cache" });
+      if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
+      newest = pickNewestRelease(await response.json());
+    } catch {
+      failed = true;
+    }
+    await setLocalStorage({ updateCheck: { ts: Date.now(), newest, failed } });
+  }
+  const current = chrome.runtime.getManifest().version;
+  if (!newest || !newest.url.startsWith("https://github.com/") || !isNewerRelease(newest.version, current)) return null;
+  return { ...newest, current, popup: newest.version !== updateSkipped && Date.now() > updateLaterUntil };
+}
+
+async function refreshGameVersions() {
+  const { gameVersionsCheckedAt = 0 } = await getLocalStorage(["gameVersionsCheckedAt"]);
+  if (Date.now() - gameVersionsCheckedAt < 1000 * 60 * 60 * 6) return;
+  const response = await fetch("https://api.modrinth.com/v2/tag/game_version", { headers: modrinthHeaders("") });
+  if (!response.ok) return;
+  const releases = (await response.json())
+    .filter((item) => item?.version_type === "release" && isRealGameVersion(item.version))
+    .map((item) => normalizeLegacyVersion(item.version));
+  const { minecraftVersionDatabase } = await chrome.storage.sync.get({ minecraftVersionDatabase: DEFAULT_OPTIONS.minecraftVersionDatabase });
+  const saved = sanitizeMinecraftVersionDatabase(minecraftVersionDatabase);
+  const newest = saved.reduce((best, version) => (JarTools.compareVersions(version, best) > 0 ? version : best), "0");
+  const added = [...new Set(releases)].filter((version) => JarTools.compareVersions(version, newest) > 0)
+    .sort((a, b) => JarTools.compareVersions(b, a));
+  if (added.length) await chrome.storage.sync.set({ minecraftVersionDatabase: [...added, ...saved] });
+  await setLocalStorage({ gameVersionsCheckedAt: Date.now() });
+}
+
+async function modrinthSearch(query, apiKey, limit = 5, facets = null) {
   const safeLimit = Math.max(1, Math.min(50, Number(limit) || 5));
   const normalizedQuery = String(query || "").trim();
   return (await cachedFetchJson(
-    `https://api.modrinth.com/v2/search?query=${encodeURIComponent(normalizedQuery)}&limit=${safeLimit}`,
-    `search_${normalizeNameForSearch(normalizedQuery)}_${safeLimit}`,
+    `https://api.modrinth.com/v2/search?query=${encodeURIComponent(normalizedQuery)}&limit=${safeLimit}${facets ? `&facets=${encodeURIComponent(JSON.stringify(facets))}` : ""}`,
+    `search_${normalizeNameForSearch(normalizedQuery)}_${safeLimit}${facets ? `_${normalizeNameForSearch(facets.flat().join("-"))}` : ""}`,
     modrinthHeaders(apiKey)
   )).hits || [];
 }
@@ -524,7 +522,6 @@ async function findPreferredAdditionalMatch(queryList, searchPath, additionalSou
   };
 }
 
-
 async function curseforgeFetch(path, apiKey) {
   if (!apiKey) return null;
   try {
@@ -587,7 +584,7 @@ function curseforgeSupportsLoader(file, detectedLoader) {
   const loader = String(detectedLoader || "").trim().toLowerCase();
   if (!loader || loader === "unknown") return true;
   if (loader === "fabric") return versions.some((v) => v.includes("fabric"));
-  if (loader === "quilt") return versions.some((v) => v.includes("quilt"));
+  if (loader === "quilt") return versions.some((v) => v.includes("quilt") || v.includes("fabric"));
   if (loader === "neoforge") return versions.some((v) => v.includes("neoforge") || v.includes("neo forge") || v.includes("neo-forge"));
   if (loader === "forge") return versions.some((v) => v.includes("forge") && !v.includes("neoforge") && !v.includes("neo forge") && !v.includes("neo-forge"));
   return true;
@@ -608,11 +605,10 @@ function chooseCurseforgeRecommended(files, options) {
     if (!channels[type]) channels[type] = file;
   }
 
-  if (options.includeAlpha && channels.alpha) return { file: channels.alpha, type: "alpha", channels };
-  if (options.includeBeta && channels.beta) return { file: channels.beta, type: "beta", channels };
-  if (channels.release) return { file: channels.release, type: "release", channels };
-  if (options.includeBeta && channels.beta) return { file: channels.beta, type: "beta", channels };
-  if (options.includeAlpha && channels.alpha) return { file: channels.alpha, type: "alpha", channels };
+  const newest = allowedChannels(options)
+    .filter((type) => channels[type])
+    .sort((a, b) => curseforgeFileDate(channels[b]) - curseforgeFileDate(channels[a]))[0];
+  if (newest) return { file: channels[newest], type: newest, channels };
   return { file: null, type: null, channels };
 }
 
@@ -859,12 +855,10 @@ function rankFuzzyReplacementCandidates(hits, local = {}) {
 }
 
 function chooseRecommended(channels, options) {
-  if (options.includeAlpha && channels.alpha) return { data: channels.alpha, type: "alpha" };
-  if (options.includeBeta && channels.beta) return { data: channels.beta, type: "beta" };
-  if (channels.release) return { data: channels.release, type: "release" };
-  if (options.includeBeta && channels.beta) return { data: channels.beta, type: "beta" };
-  if (options.includeAlpha && channels.alpha) return { data: channels.alpha, type: "alpha" };
-  return { data: null, type: null };
+  const newest = allowedChannels(options)
+    .filter((type) => channels[type])
+    .sort((a, b) => new Date(channels[b].date_published) - new Date(channels[a].date_published))[0];
+  return newest ? { data: channels[newest], type: newest } : { data: null, type: null };
 }
 
 async function resolveRecommendedVersionForProject(projectId, detectedLoader, searchPath, options, modrinthApiKey) {
@@ -929,7 +923,9 @@ async function enrichLookup(baseRow, parsed, detectedLoader, searchPath, options
   const curseforgeApiKey = resolveApiKey(options, "curseforgeApiKey");
   const modrinthApiKey = resolveApiKey(options, "modrinthApiKey");
   const queryList = [...new Set([
+    normalizeNameForSearch(parsed.modName),
     parsed.query,
+    normalizeNameForSearch(parsed.modId),
     normalizeNameForSearch((parsed.fileName || "").replace(/\.jar$/i, "")),
     normalizeNameForSearch(baseRow.displayName || baseRow.mod || "")
   ].filter(Boolean))];
@@ -980,7 +976,7 @@ async function enrichLookup(baseRow, parsed, detectedLoader, searchPath, options
   let matchedQuery = parsed.query || "";
   for (const q of queryList) {
     const hits = await modrinthSearch(q, modrinthApiKey, 5);
-    chosen = betterMatch(hits, { ...parsed, query: q });
+    chosen = betterMatch(hits, { ...parsed, slugGuess: q, query: q });
     if (chosen) {
       matchedQuery = q;
       break;
@@ -1078,6 +1074,610 @@ async function enrichLookup(baseRow, parsed, detectedLoader, searchPath, options
   };
 }
 
+const MOD_LOADERS = ["fabric", "quilt", "forge", "neoforge"];
+
+async function modrinthRequest(path, apiKey, body) {
+  for (let attempt = 0; ; attempt++) {
+    const response = await fetch(`https://api.modrinth.com/v2/${path}`, body ? {
+      method: "POST",
+      headers: { ...modrinthHeaders(apiKey), "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    } : { headers: modrinthHeaders(apiKey) });
+    if (response.ok) return await response.json();
+    if (response.status === 410) throw new Error("Modrinth has retired the service this version uses. Please update Mod Update Checker");
+    if (response.status !== 429 || attempt >= 3) throw new Error(`Modrinth request failed with ${response.status}`);
+    const wait = Number(response.headers.get("x-ratelimit-reset")) || 10;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(60, wait) * 1000));
+  }
+}
+
+async function modrinthByIds(kind, ids, apiKey) {
+  const found = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    found.push(...await modrinthRequest(`${kind}?ids=${encodeURIComponent(JSON.stringify(ids.slice(i, i + 100)))}`, apiKey));
+  }
+  return new Map(found.map((item) => [item.id, item]));
+}
+
+async function modrinthByHashes(path, hashes, apiKey, extra = {}) {
+  const found = {};
+  for (let i = 0; i < hashes.length; i += 200) {
+    Object.assign(found, await modrinthRequest(path, apiKey, { hashes: hashes.slice(i, i + 200), algorithm: "sha512", ...extra }));
+  }
+  return found;
+}
+
+async function identifyJars(jarEntries, apiKey) {
+  const hashes = [...new Set(jarEntries.map((entry) => entry.sha512).filter(Boolean))];
+  return hashes.length ? await modrinthByHashes("version_files", hashes, apiKey) : {};
+}
+
+function detectLoaderFromJars(jarEntries, identified) {
+  const only = {};
+  const any = {};
+  for (const entry of jarEntries) {
+    const listed = entry.loaders?.length ? entry.loaders : identified[entry.sha512]?.loaders || [];
+    const loaders = MOD_LOADERS.filter((loader) => listed.includes(loader));
+    for (const loader of loaders) any[loader] = (any[loader] || 0) + 1;
+    if (loaders.length === 1) only[loaders[0]] = (only[loaders[0]] || 0) + 1;
+  }
+  const top = (counts) => Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || "";
+  const winner = top(only) || top(any);
+  return winner === "fabric" && only.quilt ? "quilt" : winner;
+}
+
+function detectGameVersionFromJars(identified) {
+  const counts = {};
+  for (const version of Object.values(identified)) {
+    for (const game of version.game_versions || []) {
+      if (/^\d+(\.\d+)+$/.test(game)) counts[game] = (counts[game] || 0) + 1;
+    }
+  }
+  return Object.keys(counts).sort((a, b) => counts[b] - counts[a] || compareLooseVersions(b, a))[0] || "";
+}
+
+function compatibleLoaders(loader) {
+  if (loader === "quilt") return ["quilt", "fabric"];
+  return MOD_LOADERS.includes(loader) ? [loader] : [];
+}
+
+function allowedChannels(options) {
+  return ["release", ...(options.includeBeta ? ["beta"] : []), ...(options.includeAlpha ? ["alpha"] : [])];
+}
+
+function modFileOf(version) {
+  const files = Array.isArray(version?.files) ? version.files : [];
+  return files.find((file) => file.primary && file.url) || files.find((file) => file.url) || null;
+}
+
+function exactRow(base, project, current, next, target) {
+  const file = modFileOf(next);
+  const games = current?.game_versions || [];
+  const onTarget = !!current && games.includes(target);
+  const installed = onTarget ? target : games[games.length - 1] || "Unknown";
+  return {
+    ...base,
+    sourceType: "jar",
+    classification: "jar-mod",
+    exact: true,
+    provider: "modrinth",
+    projectId: project?.id || current?.project_id || next?.project_id || null,
+    installedVersion: installed,
+    currentLabel: current ? `${current.version_number} (MC ${installed})` : "Not in your list",
+    onTarget,
+    updateAvailable: !!file,
+    matchFound: !!file,
+    match: project?.title || null,
+    about: project?.description || "",
+    slug: project?.slug || null,
+    projectUrl: project?.slug ? `https://modrinth.com/mod/${project.slug}` : null,
+    url: file?.url || null,
+    recommendedFileName: file?.filename || null,
+    recommendedSha512: file?.hashes?.sha512 || null,
+    recommendedNumber: next?.version_number || null,
+    recommendedType: next?.version_type || null,
+    searchedVersion: file ? target : null,
+    lastUpdated: (next || current)?.date_published || null,
+    library: [...(project?.categories || []), ...(project?.additional_categories || [])].includes("library"),
+    dependencies: (next || (onTarget ? current : null))?.dependencies || [],
+    status: file ? "update-available" : onTarget ? "up-to-date" : "not-found"
+  };
+}
+
+const HOTFIX_GROUPS = [["1.16.2", "1.16.3"], ["1.16.4", "1.16.5"], ["1.17", "1.17.1"], ["1.18", "1.18.1"], ["1.19.1", "1.19.2"], ["1.20", "1.20.1"],
+  ["1.20.3", "1.20.4"], ["1.20.5", "1.20.6"], ["1.21", "1.21.1"], ["1.21.2", "1.21.3"], ["1.21.6", "1.21.7", "1.21.8"], ["1.21.9", "1.21.10"]];
+
+function siblingVersions(target, options) {
+  const group = HOTFIX_GROUPS.find((versions) => versions.includes(target));
+  if (group) return group.filter((version) => version !== target);
+  if (Number(target.split(".")[0]) < 26) return [];
+  const line = (version) => version.split(".").slice(0, 2).join(".");
+  return sanitizeMinecraftVersionDatabase(options?.minecraftVersionDatabase).filter((version) => version !== target && line(version) === line(target));
+}
+
+async function acceptsTarget(build, loader, target) {
+  const file = modFileOf(build);
+  if (!file) return false;
+  try {
+    const response = await fetch(file.url);
+    if (!response.ok) return false;
+    const { mods } = await JarTools.readMods(new Uint8Array(await response.arrayBuffer()), loader);
+    const game = mods[0]?.relations.find((item) => item.id === "minecraft" && item.kind === "requires");
+    return !!game && JarTools.matchesRange(target, game) === true;
+  } catch {
+    return false;
+  }
+}
+
+function inferGameVersion(entry, options) {
+  const known = sanitizeMinecraftVersionDatabase(options?.minecraftVersionDatabase);
+  const forge = { 36: "1.16.5", 40: "1.18.2", 43: "1.19.2", 47: "1.20.1", 52: "1.21.1" };
+  for (const { id, range } of entry.loaderRelations || []) {
+    const [major, minor] = String(range[0] || "").match(/\d+/g) || [];
+    if (id === "forge" && forge[major]) return forge[major];
+    if (id === "neoforge" && Number(major) >= 20) {
+      const version = Number(major) >= 26 ? `${major}.${minor}` : `1.${major}${Number(minor) ? `.${minor}` : ""}`;
+      if (known.includes(version)) return version;
+    }
+  }
+  const name = entry.fileName.split("/").pop().replace(/\.jar$/i, "");
+  for (const text of [entry.modVersion, name]) {
+    const marked = String(text || "").match(/(?:mc|minecraft)[-_. ]?v?(\d+\.\d+(?:\.\d+)?)/i)?.[1];
+    if (known.includes(marked)) return marked;
+  }
+  const own = String(entry.modVersion || "").match(/^\d+(\.\d+)*/)?.[0];
+  const found = [...new Set(`${entry.modVersion || ""} ${name}`.match(/\d+(?:\.\d+)+/g) || [])].filter((version) => known.includes(version) && version !== own);
+  return found.length === 1 ? found[0] : "";
+}
+
+async function buildExactRows(jarEntries, identified, loader, target, options, apiKey) {
+  const rows = new Map();
+  const known = jarEntries.filter((entry) => identified[entry.sha512]);
+  const loaders = compatibleLoaders(loader);
+  if (!known.length || !loaders.length || !isRealGameVersion(target)) return rows;
+
+  const hashes = [...new Set(known.map((entry) => entry.sha512))];
+  const search = { loaders, game_versions: [target] };
+  const allowed = await modrinthByHashes("version_files/update", hashes, apiKey, { ...search, version_types: allowedChannels(options) });
+  const missing = hashes.filter((hash) => !allowed[hash]);
+  const anyChannel = missing.length ? await modrinthByHashes("version_files/update", missing, apiKey, search) : {};
+  const onNeoforge = loader === "forge" && missing.length
+    ? await modrinthByHashes("version_files/update", missing, apiKey, { loaders: ["neoforge"], game_versions: [target] })
+    : {};
+  const siblings = siblingVersions(target, options);
+  const nearby = missing.length && siblings.length
+    ? await modrinthByHashes("version_files/update", missing, apiKey, { loaders, game_versions: siblings, version_types: allowedChannels(options) })
+    : {};
+  await Promise.all(Object.keys(nearby).map(async (hash) => {
+    if (await acceptsTarget(nearby[hash], loader, target)) nearby[hash].fitsByFile = true;
+    else delete nearby[hash];
+  }));
+  const projects = await modrinthByIds("projects", [...new Set(known.map((entry) => identified[entry.sha512].project_id))], apiKey);
+
+  for (const entry of known) {
+    const current = identified[entry.sha512];
+    const mod = entry.fileName.split("/").pop();
+    let next = allowed[entry.sha512] || null;
+    const rightLoader = loaders.some((name) => current.loaders.includes(name));
+    const declared = !!entry.gameRelation && JarTools.matchesRange(target, entry.gameRelation) === true;
+    const near = siblings.some((version) => current.game_versions.includes(version));
+    const runsNow = rightLoader && (current.game_versions.includes(target) || (declared && near));
+    if (!next) next = nearby[entry.sha512] || null;
+    if (next && (next.id === current.id || (runsNow && new Date(next.date_published) <= new Date(current.date_published)))) next = null;
+    const row = exactRow({ path: entry.fileName, displayName: mod, mod }, projects.get(current.project_id), current, next, target);
+    row.onTarget = runsNow;
+    row.madeFor = current.game_versions.filter(isRealGameVersion);
+    row.unconfirmed = runsNow && !current.game_versions.includes(target);
+    if (next?.fitsByFile) row.builtFor = next.game_versions.filter(isRealGameVersion).pop() || "";
+    if (!next && !runsNow && anyChannel[entry.sha512]) row.prereleaseOnly = anyChannel[entry.sha512].version_type;
+    if (!next && !runsNow && onNeoforge[entry.sha512]) row.onNeoforge = true;
+    rows.set(entry, row);
+  }
+  return rows;
+}
+
+async function listBuilds(projectId, loader, target, options) {
+  const query = `loaders=${encodeURIComponent(JSON.stringify(compatibleLoaders(loader)))}&game_versions=${encodeURIComponent(JSON.stringify([target]))}`;
+  const channels = allowedChannels(options || {});
+  const builds = await modrinthRequest(`project/${encodeURIComponent(projectId)}/version?${query}`, resolveApiKey(options, "modrinthApiKey"));
+  return builds
+    .filter((build) => channels.includes(build.version_type) && modFileOf(build))
+    .sort((a, b) => new Date(b.date_published) - new Date(a.date_published))
+    .map((build) => ({ number: build.version_number, url: modFileOf(build).url, filename: modFileOf(build).filename, sha512: modFileOf(build).hashes.sha512 }));
+}
+
+async function findByAuthor(entry, apiKey) {
+  const words = (text) => String(text || "").replace(/([a-z])(?=[A-Z])/g, "$1 ").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 3);
+  const wanted = new Set([...words(entry.modId), ...words(entry.modName)]);
+  const joined = normalizeNameForSearch(entry.modId).replace(/[-.]/g, "");
+  const found = [];
+  const names = (entry.modAuthors || []).filter((name) => /^[\w.-]{2,40}$/.test(name)).slice(0, 3);
+  for (const name of names) {
+    const projects = await cachedFetchJson(`https://api.modrinth.com/v2/user/${encodeURIComponent(name)}/projects`, `author_${name.toLowerCase()}`, modrinthHeaders(apiKey)).catch(() => []);
+    for (const project of projects) {
+      const score = [...words(project.slug), ...words(project.title)].filter((word) => wanted.has(word) || joined.includes(word)).length;
+      if (score) found.push({ project, score });
+    }
+  }
+  return found.sort((a, b) => b.score - a.score).slice(0, 3).map(({ project }) => project);
+}
+
+async function guessIsWrong(entry, projectId, loader, apiKey) {
+  if (entry.otherMods?.includes(projectId)) return true;
+  if (!entry.modId || !entry.origin) return false;
+  try {
+    const loaders = compatibleLoaders(loader);
+    const build = (await modrinthVersions(projectId, "", "", apiKey)).find((item) => item.loaders.some((name) => loaders.includes(name)) && modFileOf(item));
+    if (!build) return true;
+    const response = await fetch(modFileOf(build).url);
+    if (!response.ok) return false;
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const { mods } = await JarTools.readMods(bytes, loader);
+    return !JarTools.sameOrigin(entry.origin, JarTools.originOf(mods[0], JarTools.openZip(bytes).map((item) => item.fileName)));
+  } catch {
+    return false;
+  }
+}
+
+const COMMON_WORDS = new Set(("the and for with that this your you mod mods minecraft adds add from into when while are can all any more new its not "
+  + "every fabric forge neoforge quilt client server side simple easy easily lets let allows allow makes make using use used uses also other will has have "
+  + "which their them than then press get gets how what shows show version support based until where through between just enough unofficial continuation old "
+  + "enhanced enhance better improved plus extra advanced ultimate global custom customizable game play player players vanilla very set only some one").split(" "));
+
+function purposeWords(text) {
+  const words = String(text || "").replace(/([a-z])(?=[A-Z])/g, "$1 ").toLowerCase().split(/[^\p{L}]+/u)
+    .filter((word) => word.length > 2 && !COMMON_WORDS.has(word));
+  return [...new Set(words)];
+}
+
+function wordStem(word) {
+  return word.replace(/ies$/, "y").replace(/(ing|ers|er|ed|es|s)$/, "");
+}
+
+async function findAlternatives(name, about, loader, target, options, skip) {
+  const apiKey = resolveApiKey(options, "modrinthApiKey");
+  const loaders = compatibleLoaders(loader);
+  const nameWords = purposeWords(name).slice(0, 4);
+  const aboutWords = purposeWords(about).slice(0, 14);
+  if (!nameWords.length || !loaders.length || !isRealGameVersion(target)) return [];
+
+  const facets = [["project_type:mod"], loaders.map((item) => `categories:${item}`), [`versions:${target}`]];
+  const search = (query) => cachedFetchJson(
+    `https://api.modrinth.com/v2/search?limit=20&query=${encodeURIComponent(query)}&facets=${encodeURIComponent(JSON.stringify(facets))}`,
+    `similar_${normalizeNameForSearch(`${query}_${loaders.join("-")}_${target}`)}`,
+    modrinthHeaders(apiKey)
+  ).catch(() => ({ hits: [], total_hits: 0 }));
+  const pairs = [name, nameWords.join(" "), nameWords.slice(0, 2).join(" "), aboutWords.slice(0, 2).join(" "), aboutWords.slice(1, 3).join(" ")];
+  const [everything, ...pages] = await Promise.all(["", ...nameWords, ...new Set(pairs.filter((query) => query && !nameWords.includes(query)))].map(search));
+
+  const weights = new Map(nameWords.map((word, i) => {
+    const rarity = Math.log2((everything.total_hits || 10000) / Math.max(1, pages[i].total_hits || 1)) / 2;
+    return [wordStem(word), Math.min(4, Math.max(1, rarity))];
+  }));
+  const nameWeight = [...weights.values()].reduce((sum, weight) => sum + weight, 0);
+  const extra = aboutWords.map(wordStem).filter((word) => !weights.has(word));
+  const hits = new Map(pages.flatMap((page) => page.hits || []).map((hit) => [hit.project_id, hit]));
+
+  const ranked = [];
+  for (const hit of hits.values()) {
+    if (skip.has(hit.project_id) || (hit.categories || []).includes("library")) continue;
+    const title = new Set(purposeWords(hit.title).map(wordStem));
+    const text = new Set(purposeWords(hit.description).map(wordStem));
+    let fit = 0;
+    let shared = 0;
+    let covered = 0;
+    for (const [word, weight] of weights) {
+      if (title.has(word)) { fit += weight; covered += weight; shared++; } else if (text.has(word)) { fit += weight * 0.6; covered += weight; shared++; }
+    }
+    for (const word of extra) {
+      if (title.has(word) || text.has(word)) { fit += title.has(word) ? 1.5 : 1; shared++; }
+    }
+    const claim = hit.description.match(/\b(?:alternative|replacement|fork|port|continuation|successor)\b.{0,60}/i)?.[0] || "";
+    const claimed = [...new Set(purposeWords(claim).map(wordStem))].reduce((sum, word) => sum + (weights.get(word) || 0), 0);
+    const saysSo = claimed >= nameWeight * 0.6 && claimed >= 2;
+    const enough = weights.size > 1 || nameWeight >= 3.5 ? 2 : 4;
+    if (saysSo) fit = Math.max(fit, 4.5) * 1.5;
+    else if (shared < 4 && (shared < enough || covered < nameWeight * 0.7)) continue;
+    const addsTo = (text) => /\badd-?ons?\b|\bintegrations?\b|\bcompat(ibility)?\b/i.test(text);
+    if (addsTo(`${hit.title} ${hit.description}`) && !addsTo(`${name} ${about}`)) fit *= 0.5;
+    const popularity = Math.log10(1 + (hit.downloads || 0) + 10 * (hit.follows || 0));
+    ranked.push({ hit, fit, score: fit * (1 + popularity / 10) });
+  }
+  const best = Math.max(0, ...ranked.map((item) => item.fit));
+  ranked.sort((a, b) => b.score - a.score);
+
+  const found = [];
+  for (const { hit } of ranked.filter(({ fit }) => fit >= 4.5 && fit >= best * 0.55).slice(0, 6)) {
+    if (found.length >= 3) break;
+    if (found.some((item) => item.title === hit.title)) continue;
+    const builds = await listBuilds(hit.project_id, loader, target, options).catch(() => []);
+    if (!builds.length) continue;
+    found.push({ title: hit.title, url: `https://modrinth.com/mod/${hit.slug}`, downloads: hit.downloads || 0, follows: hit.follows || 0, about: hit.description || "" });
+  }
+  return found;
+}
+
+async function addAlternatives(results, jarEntries, loader, target, options) {
+  const entries = new Map(jarEntries.map((entry) => [entry.fileName, entry]));
+  const skip = new Set(results.map((row) => row.projectId).filter(Boolean));
+  const isLibrary = (row) => row.library && !["jei", "emi", "roughlyenoughitems"].includes(entries.get(row.path)?.modId);
+  const waiting = results.filter((row) => row.sourceType === "jar" && row.path && !isLibrary(row) && !row.customBuild
+    && !row.updateAvailable && !(row.exact && row.onTarget) && !(row.matchFound && row.url)).slice(0, 40);
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let row = waiting.shift(); row; row = waiting.shift()) {
+      const entry = entries.get(row.path);
+      const name = (row.exact && row.match) || entry?.modName || "";
+      row.alternatives = await findAlternatives(name, row.about || entry?.modAbout || "", loader, target, options, skip).catch(() => []);
+    }
+  }));
+}
+
+async function buildGithubRow(entry, loader, target, options) {
+  const repo = entry.origin?.repos?.find((link) => link.startsWith("github.com/"))?.slice(11);
+  const loaders = compatibleLoaders(loader);
+  if (!repo || !entry.modId || !loaders.length || !isRealGameVersion(target)) return null;
+  const releases = await cachedFetchJson(`https://api.github.com/repos/${repo}/releases?per_page=20`, `github_releases_${normalizeNameForSearch(repo)}`, { Accept: "application/vnd.github+json" }).catch((error) => {
+    entry.deadRepo = /\b404\b/.test(error?.message || "");
+    return null;
+  });
+  if (!Array.isArray(releases)) return null;
+
+  const forOtherLoader = (name) => {
+    const named = name.match(/neoforge|forge|fabric|quilt/g) || [];
+    return named.length > 0 && !named.some((item) => loaders.includes(item));
+  };
+  const files = releases.filter((release) => !release.draft && (!release.prerelease || options.includeBeta || options.includeAlpha))
+    .flatMap((release) => (release.assets || []).map((asset) => ({ asset, release })))
+    .filter(({ asset }) => /\.jar$/i.test(asset.name) && !/[-_.](sources|dev|api|javadoc|slim)\b/i.test(asset.name) && !forOtherLoader(asset.name.toLowerCase()));
+  const namesTarget = ({ asset, release }) => Number(`${asset.name} ${release.tag_name} ${release.name}`.split(/[^\d.]+/).includes(target));
+  files.sort((a, b) => namesTarget(b) - namesTarget(a) || new Date(b.release.published_at) - new Date(a.release.published_at));
+
+  const onTarget = !!entry.gameRelation && JarTools.matchesRange(target, entry.gameRelation) === true;
+  let known = false;
+  let next = null;
+  for (const { asset, release } of files.slice(0, 6)) {
+    try {
+      const response = await fetch(asset.browser_download_url);
+      if (!response.ok) continue;
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const mod = (await JarTools.readMods(bytes, loader)).mods.find((item) => item.id === entry.modId);
+      if (!mod) continue;
+      known = true;
+      const game = mod.relations.find((item) => item.id === "minecraft");
+      if (!game || JarTools.matchesRange(target, game) !== true) continue;
+      next = { asset, release, mod, sha512: await JarTools.sha512Hex(bytes) };
+      break;
+    } catch {
+    }
+  }
+  if (!known) return null;
+  const custom = !!next && JarTools.isCustomBuild({ name: entry.modName, version: entry.modVersion, about: entry.modAbout }, next.mod);
+  const updateAvailable = !!next && next.sha512 !== entry.sha512
+    && (!onTarget || (!custom && JarTools.compareVersions(next.mod.version, entry.modVersion) > 0));
+  const mod = entry.fileName.split("/").pop();
+  return {
+    ...exactRow({ path: entry.fileName, displayName: mod, mod }, null, null, null, target),
+    provider: "github",
+    projectId: `github:${repo}`,
+    sameId: true,
+    customBuild: custom,
+    onTarget,
+    updateAvailable,
+    matchFound: updateAvailable,
+    match: entry.modName || mod,
+    projectUrl: `https://github.com/${repo}/releases`,
+    url: updateAvailable ? next.asset.browser_download_url : null,
+    recommendedFileName: updateAvailable ? next.asset.name : null,
+    recommendedSha512: updateAvailable ? next.sha512 : null,
+    recommendedNumber: next?.mod.version || null,
+    recommendedType: next ? (next.release.prerelease ? "beta" : "release") : null,
+    searchedVersion: updateAvailable ? target : null,
+    lastUpdated: next?.release.published_at || null,
+    installedVersion: onTarget ? target : "Unknown",
+    currentLabel: `${entry.modVersion || "Unknown"}${entry.gameRelation ? ` (MC ${entry.gameRelation.range.join(" or ")})` : ""}`,
+    status: updateAvailable ? "update-available" : onTarget ? "up-to-date" : "not-found"
+  };
+}
+
+async function fetchGithubFile(url) {
+  if (!/^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\//.test(url)) throw new Error("Not a GitHub release file");
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`download failed with ${response.status}: ${url}`);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  return btoa(text);
+}
+
+async function findModById(modId, modName, loader, target, options, allowPrerelease = false, local = null) {
+  const apiKey = resolveApiKey(options, "modrinthApiKey");
+  const loaders = compatibleLoaders(loader);
+  if (!modId || !loaders.length || !isRealGameVersion(target)) return null;
+  const candidates = [];
+  const direct = await modrinthRequest(`project/${encodeURIComponent(modId)}`, apiKey).catch(() => null);
+  if (direct) candidates.push(direct);
+  const spaced = (text) => String(text || "").replace(/[_-]+/g, " ").replace(/^\S+|([a-z])(?=[A-Z][a-z])/g, (part, letter) => (letter ? `${letter} ` : part));
+  for (const query of new Set([modName, modId, ...(local ? [spaced(modName), spaced(modId)] : [])].filter(Boolean))) {
+    const hits = await modrinthSearch(query, apiKey, 5, [["project_type:mod"], loaders.map((name) => `categories:${name}`)]).catch(() => []);
+    candidates.push(...hits.map((hit) => ({ id: hit.project_id, slug: hit.slug, title: hit.title, project_type: hit.project_type, categories: hit.categories })));
+  }
+
+  if (local) candidates.push(...await findByAuthor(local, apiKey));
+
+  const tried = new Set();
+  for (const project of candidates) {
+    if (tried.has(project.id) || tried.size >= 8 || project.project_type !== "mod") continue;
+    tried.add(project.id);
+    const builds = await modrinthVersions(project.id, "", "", apiKey).catch(() => []);
+    const usable = builds.filter((build) => build.loaders.some((name) => loaders.includes(name)) && modFileOf(build));
+    const forTarget = pickChannels(usable.filter((build) => build.game_versions.includes(target)));
+    let next = chooseRecommended(forTarget, options || {}).data || (allowPrerelease ? forTarget.beta || forTarget.alpha : null);
+    let builtFor = "";
+    if (!next) {
+      const siblings = siblingVersions(target, options);
+      const near = chooseRecommended(pickChannels(usable.filter((build) => build.game_versions.some((version) => siblings.includes(version)))), options || {}).data;
+      if (near && await acceptsTarget(near, loader, target)) {
+        next = near;
+        builtFor = near.game_versions.filter(isRealGameVersion).pop() || "";
+      }
+    }
+    const sample = next || usable[0];
+    if (!sample) continue;
+    try {
+      const response = await fetch(modFileOf(sample).url);
+      if (!response.ok) continue;
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const { mods } = await JarTools.readMods(bytes, loader);
+      const mod = mods.find((item) => item.id === modId || item.provides.includes(modId));
+      if (local && !JarTools.sameOrigin(local.origin, JarTools.originOf(mod || mods[0], JarTools.openZip(bytes).map((item) => item.fileName)))) {
+        local.otherMods.push(project.id);
+        continue;
+      }
+      if (!mod) continue;
+      const row = exactRow({ path: "", displayName: project.title, mod: project.title }, project, null, next, target);
+      row.recommendedModVersion = next ? mod.version : "";
+      row.builtFor = builtFor;
+      row.customBuild = !!local && JarTools.isCustomBuild({ name: modName, version: local.modVersion, about: local.modAbout }, mod);
+      if (!next) row.prereleaseOnly = (forTarget.beta || forTarget.alpha)?.version_type;
+      return row;
+    } catch {
+    }
+  }
+  return null;
+}
+
+async function buildSameIdRow(entry, loader, target, options, apiKey) {
+  entry.otherMods = [];
+  const found = await findModById(entry.modId, entry.modName, loader, target, { ...options, modrinthApiKey: apiKey }, false, entry);
+  if (!found) return null;
+  const mod = entry.fileName.split("/").pop();
+  const onTarget = !!entry.gameRelation && JarTools.matchesRange(target, entry.gameRelation) === true;
+  const newer = !!found.recommendedModVersion && JarTools.compareVersions(found.recommendedModVersion, entry.modVersion) > 0;
+  const updateAvailable = found.updateAvailable && (found.customBuild ? !onTarget : newer || !onTarget);
+  return {
+    ...found,
+    path: entry.fileName,
+    displayName: mod,
+    mod,
+    sameId: true,
+    onTarget,
+    updateAvailable,
+    matchFound: updateAvailable,
+    dependencies: updateAvailable ? found.dependencies : [],
+    installedVersion: onTarget ? target : "Unknown",
+    currentLabel: `${entry.modVersion || "Unknown"}${entry.gameRelation ? ` (MC ${entry.gameRelation.range.join(" or ")})` : ""}`
+  };
+}
+
+async function buildCurseforgeRows(entries, loader, target, options) {
+  const rows = new Map();
+  const apiKey = resolveApiKey(options, "curseforgeApiKey");
+  const known = entries.filter((entry) => entry.fingerprint);
+  if (!apiKey || !known.length || !compatibleLoaders(loader).length || !isRealGameVersion(target)) return rows;
+
+  let matches = [];
+  try {
+    const response = await fetch("https://api.curseforge.com/v1/fingerprints/432", {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json", "x-api-key": apiKey },
+      body: JSON.stringify({ fingerprints: known.map((entry) => entry.fingerprint) })
+    });
+    if (response.ok) matches = (await response.json()).data?.exactMatches || [];
+  } catch {
+    return rows;
+  }
+
+  const byFingerprint = new Map(matches.map((match) => [match.file?.fileFingerprint, match]));
+  for (const entry of known) {
+    const match = byFingerprint.get(entry.fingerprint);
+    if (!match) continue;
+    const project = await curseforgeGetMod(match.id, apiKey);
+    const files = await curseforgeFetch(`/v1/mods/${match.id}/files?pageSize=50&gameVersion=${encodeURIComponent(target)}`, apiKey);
+    const candidates = (Array.isArray(files) ? files : [])
+      .filter((file) => curseforgeSupportsTargetVersion(file, target) && curseforgeSupportsLoader(file, loader));
+    const picked = chooseCurseforgeRecommended(candidates, options).file;
+    const onTarget = (match.file.gameVersions || []).includes(target);
+    const newer = picked && picked.id !== match.file.id && (!onTarget || new Date(picked.fileDate) > new Date(match.file.fileDate));
+    const mod = entry.fileName.split("/").pop();
+    const site = project?.links?.websiteUrl || null;
+    rows.set(entry, {
+      sourceType: "jar", classification: "jar-mod", path: entry.fileName, displayName: mod, mod,
+      exact: true, provider: "curseforge", projectId: `curseforge-${match.id}`,
+      installedVersion: onTarget ? target : extractMinecraftVersionFromCurseForgeFile(match.file) || "Unknown",
+      madeFor: (match.file.gameVersions || []).filter(isRealGameVersion),
+      currentLabel: match.file.displayName || match.file.fileName,
+      onTarget, updateAvailable: !!newer && !!picked.downloadUrl, matchFound: !!newer && !!picked.downloadUrl,
+      match: project?.name || null, slug: project?.slug || null, projectUrl: site,
+      manualOnly: !!newer && !picked.downloadUrl,
+      url: newer ? picked.downloadUrl || null : null,
+      recommendedFileName: newer ? picked.fileName : null,
+      recommendedSha1: newer ? picked.hashes?.find((hash) => hash.algo === 1)?.value || null : null,
+      searchedVersion: newer ? target : null,
+      lastUpdated: (newer ? picked : match.file).fileDate || null,
+      dependencies: [], status: newer ? "update-available" : onTarget ? "up-to-date" : "not-found"
+    });
+  }
+  return rows;
+}
+
+function isRealGameVersion(version) {
+  return /^\d+(\.\d+)+$/.test(String(version || ""));
+}
+
+async function findMissingDependencies(results, loader, target, options, apiKey) {
+  const loaders = compatibleLoaders(loader);
+  const present = new Set(results.map((row) => row.projectId).filter(Boolean));
+  if (loader === "quilt" && present.has("qvIfYCYJ")) present.add("P7dR8mSH");
+  const added = [];
+  let pending = results.filter((row) => row.exact && (row.updateAvailable || row.onTarget));
+
+  while (pending.length) {
+    const versionIds = [...new Set(pending.flatMap((row) => row.dependencies)
+      .filter((dep) => dep.dependency_type === "required" && !dep.project_id && dep.version_id)
+      .map((dep) => dep.version_id))];
+    const versions = versionIds.length ? await modrinthByIds("versions", versionIds, apiKey) : new Map();
+    const wanted = new Map();
+    for (const row of pending) {
+      for (const dep of row.dependencies) {
+        const id = dep.project_id || versions.get(dep.version_id)?.project_id;
+        if (dep.dependency_type !== "required" || !id || present.has(id)) continue;
+        if (!wanted.has(id)) wanted.set(id, []);
+        wanted.get(id).push(row.match || row.mod);
+      }
+    }
+    if (!wanted.size) break;
+
+    const projects = await modrinthByIds("projects", [...wanted.keys()], apiKey);
+    pending = [];
+    for (const [id, requiredBy] of wanted) {
+      present.add(id);
+      if (projects.has(id) && !projects.get(id).loaders.some((name) => loaders.includes(name))) continue;
+      const query = `loaders=${encodeURIComponent(JSON.stringify(loaders))}&game_versions=${encodeURIComponent(JSON.stringify([target]))}`;
+      const builds = await modrinthRequest(`project/${id}/version?${query}`, apiKey);
+      const channels = pickChannels(builds);
+      let next = chooseRecommended(channels, options).data || channels.beta || channels.alpha;
+      let builtFor = "";
+      const siblings = next ? [] : siblingVersions(target, options);
+      if (siblings.length) {
+        const nearQuery = `loaders=${encodeURIComponent(JSON.stringify(loaders))}&game_versions=${encodeURIComponent(JSON.stringify(siblings))}`;
+        const near = chooseRecommended(pickChannels(await modrinthRequest(`project/${id}/version?${nearQuery}`, apiKey)), options).data;
+        if (near && await acceptsTarget(near, loader, target)) {
+          next = near;
+          builtFor = near.game_versions.filter(isRealGameVersion).pop() || "";
+        }
+      }
+      const project = projects.get(id);
+      const title = project?.title || id;
+      const row = exactRow({ path: "", displayName: title, mod: title }, project, null, next, target);
+      row.addedDependency = true;
+      row.builtFor = builtFor;
+      row.requiredBy = [...new Set(requiredBy)].join(", ");
+      added.push(row);
+      if (next) pending.push(row);
+    }
+  }
+  return added;
+}
 
 async function scanEntries(entries, fileName, options = {}, progress = () => {}) {
   const scanOptions = { ...DEFAULT_OPTIONS, ...(options || {}) };
@@ -1097,8 +1697,15 @@ async function scanEntries(entries, fileName, options = {}, progress = () => {})
   const jarEntries = entries.filter((entry) => entry.fileName.toLowerCase().endsWith(".jar"));
   const jarNames = jarEntries.map((entry) => entry.fileName.split("/").pop());
 
-  const detectedLoader = detectLoader(manifest, modrinthIndex, jarNames);
-  const detectedGameVersion = detectGameVersion(manifest, modrinthIndex, jarNames);
+  const lookupKey = resolveApiKey(scanOptions, "modrinthApiKey");
+  progress(8, "Identifying mods", `${jarEntries.length} JAR files`);
+  const identified = await identifyJars(jarEntries, lookupKey);
+  const detectedLoader = scanOptions.loaderOverride || (manifest || modrinthIndex
+    ? detectLoader(manifest, modrinthIndex, jarNames)
+    : detectLoaderFromJars(jarEntries, identified) || detectLoader(manifest, modrinthIndex, jarNames));
+  const detectedGameVersion = manifest || modrinthIndex
+    ? detectGameVersion(manifest, modrinthIndex, jarNames)
+    : detectGameVersionFromJars(identified) || detectGameVersion(manifest, modrinthIndex, jarNames);
   const versionSearchPath = buildVersionSearchPath(scanOptions.minecraftVersionDatabase, scanOptions.targetVersion, detectedGameVersion, scanOptions.reverseCompatible !== false);
 
   const results = [];
@@ -1114,17 +1721,49 @@ async function scanEntries(entries, fileName, options = {}, progress = () => {})
 
   bump("Parsed pack metadata", `Loader: ${detectedLoader} | Source MC: ${detectedGameVersion} | Target: ${scanOptions.targetVersion || detectedGameVersion || "Auto"}`);
 
+  const exactTarget = versionSearchPath[0] || "";
+  const exactRows = await buildExactRows(jarEntries, identified, detectedLoader, exactTarget, scanOptions, lookupKey);
+  const curseforgeRows = await buildCurseforgeRows(jarEntries.filter((entry) => !identified[entry.sha512]), detectedLoader, exactTarget, scanOptions);
+  for (const [entry, row] of curseforgeRows) exactRows.set(entry, row);
+
+  const unlisted = jarEntries.filter((entry) => !exactRows.has(entry));
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let entry = unlisted.shift(); entry; entry = unlisted.shift()) {
+      const row = await buildSameIdRow(entry, detectedLoader, exactTarget, scanOptions, lookupKey)
+        || await buildGithubRow(entry, detectedLoader, exactTarget, scanOptions);
+      if (row) exactRows.set(entry, row);
+    }
+  }));
+
   for (let i = 0; i < jarEntries.length; i++) {
     const entry = jarEntries[i];
     const mod = entry.fileName.split("/").pop();
-    const parsed = parseJarName(mod);
-    results.push(await enrichLookup({
-      sourceType: "jar",
-      path: entry.fileName,
-      displayName: mod,
-      mod,
-      classification: "jar-mod"
-    }, parsed, detectedLoader, versionSearchPath, scanOptions));
+    const knownRow = exactRows.get(entry);
+    if (knownRow) {
+      results.push(knownRow);
+      seenKeys.add(`jar:${mod.toLowerCase()}`);
+      bump("Checking exact matches", `${i + 1}/${jarEntries.length} processed`);
+      continue;
+    }
+    const parsed = { ...parseJarName(mod), modId: entry.modId, modName: entry.modName };
+    const base = { sourceType: "jar", path: entry.fileName, displayName: mod, mod, classification: "jar-mod" };
+    let row = await enrichLookup(base, parsed, detectedLoader, versionSearchPath, scanOptions);
+    if (row.provider === "modrinth" && row.projectId && await guessIsWrong(entry, row.projectId, detectedLoader, lookupKey)) row = { ...base, matchFound: false, url: null, status: "not-found" };
+    if (!entry.gameRelation) {
+      const guess = inferGameVersion(entry, scanOptions);
+      if (guess) {
+        row.inferredFor = guess;
+        row.installedVersion = guess;
+        row.currentLabel = `${entry.modVersion || "Unknown"} (MC ${guess})`;
+        if (isRealGameVersion(exactTarget)) row.worksOnTarget = guess === exactTarget;
+      }
+    }
+    if (entry.gameRelation && isRealGameVersion(exactTarget)) {
+      row.worksOnTarget = JarTools.matchesRange(exactTarget, entry.gameRelation) === true;
+      row.currentLabel = `${entry.modVersion || "Unknown"} (MC ${entry.gameRelation.range.join(" or ")})`;
+    }
+    row.homepage = entry.origin?.repos?.[0] && !entry.deadRepo ? `https://${entry.origin.repos[0]}` : "";
+    results.push(row);
     seenKeys.add(`jar:${mod.toLowerCase()}`);
     bump("Scanning JAR mods", `${i + 1}/${jarEntries.length} processed`);
   }
@@ -1182,6 +1821,25 @@ async function scanEntries(entries, fileName, options = {}, progress = () => {})
     }
   }
 
+  if (results.some((row) => row.exact)) {
+    progress(93, "Checking required mods", "Looking for new dependencies");
+    results.push(...await findMissingDependencies(results, detectedLoader, exactTarget, scanOptions, lookupKey));
+  }
+
+  const jarByPath = new Map(jarEntries.map((entry) => [entry.fileName, entry]));
+  for (const row of results) {
+    const entry = row.path && jarByPath.get(row.path);
+    if (!entry?.modId) continue;
+    row.modName = entry.modName;
+    row.modVersion = entry.modVersion;
+    if (!entry.gameRelation) continue;
+    row.declaredFor = entry.gameRelation.range.join(" or ");
+    row.declaresTarget = isRealGameVersion(exactTarget) && JarTools.matchesRange(exactTarget, entry.gameRelation) === true;
+  }
+
+  progress(95, "Looking for alternatives", "For mods without a match");
+  await addAlternatives(results, jarEntries, detectedLoader, exactTarget, scanOptions);
+
   const overrideEntries = entries.filter((entry) => entry.fileName.toLowerCase().startsWith("overrides/"));
   for (const entry of overrideEntries) {
     const lower = entry.fileName.toLowerCase();
@@ -1230,19 +1888,13 @@ async function scanEntries(entries, fileName, options = {}, progress = () => {})
     manifestSummary: manifest?.files?.length || modrinthIndex?.files?.length || 0,
     modlistCount: modlistItems.length,
     detectedLoader,
+    loaderChanged: !!scanOptions.loaderOverride,
     detectedGameVersion,
     targetVersion: scanOptions.targetVersion || detectedGameVersion || "",
     versionSearchPath,
     parsedCurseForgeIds: manifest?.files?.length || 0,
     results
   };
-}
-
-async function scanZip(bytes, fileName, options = {}, progress = () => {}) {
-  const scanOptions = { ...DEFAULT_OPTIONS, ...(options || {}) };
-  progress(5, "Reading ZIP", fileName || "Preparing archive");
-  const entries = await readZipEntries(bytes);
-  return scanEntries(entries, fileName, scanOptions, progress);
 }
 
 async function scanFolder(folderEntries, fileName, options = {}, progress = () => {}) {
@@ -1255,8 +1907,18 @@ async function scanFolder(folderEntries, fileName, options = {}, progress = () =
     const data = hasBytes ? new Uint8Array(entry.bytes) : hasText ? encoder.encode(entry.text) : null;
     return {
       fileName: String(entry.fileName || entry.path || "").replace(/^\/+/, ""),
-      compressionMethod: 0,
-      data
+      data,
+      sha512: entry.sha512 || "",
+      loaders: Array.isArray(entry.loaders) ? entry.loaders : [],
+      modId: entry.modId || "",
+      modName: entry.modName || "",
+      modVersion: entry.modVersion || "",
+      gameRelation: entry.gameRelation || null,
+      loaderRelations: Array.isArray(entry.loaderRelations) ? entry.loaderRelations : [],
+      modAbout: entry.modAbout || "",
+      modAuthors: Array.isArray(entry.modAuthors) ? entry.modAuthors : [],
+      origin: entry.origin || null,
+      fingerprint: entry.fingerprint || 0
     };
   });
   return scanEntries(entries, fileName, scanOptions, progress);
@@ -1297,6 +1959,29 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
 
+  if (msg?.type === "CHECK_FOR_UPDATE") {
+    checkForUpdate().then((result) => sendResponse({ ok: true, result }), () => sendResponse({ ok: false }));
+    return true;
+  }
+
+  if (msg?.type === "REFRESH_GAME_VERSIONS") {
+    refreshGameVersions().catch(() => {}).then(() => sendResponse({ ok: true }));
+    return true;
+  }
+
+  if (msg?.type === "FETCH_GITHUB_FILE") {
+    fetchGithubFile(String(msg.url || "")).then((result) => sendResponse({ ok: true, result }), (error) => sendResponse({ ok: false, error: error?.message || String(error) }));
+    return true;
+  }
+
+  if (msg?.type === "FIND_MOD_BY_ID" || msg?.type === "LIST_BUILDS") {
+    const work = msg.type === "LIST_BUILDS"
+      ? listBuilds(msg.projectId, msg.loader, msg.target, msg.options)
+      : findModById(msg.modId, msg.modName, msg.loader, msg.target, msg.options, msg.allowPrerelease);
+    work.then((result) => sendResponse({ ok: true, result }), (error) => sendResponse({ ok: false, error: error?.message || String(error) }));
+    return true;
+  }
+
   if (msg?.type === "GET_MIN_FABRIC_LOADER_VERSION") {
     (async () => {
       try {
@@ -1319,15 +2004,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== "scan-progress") return;
   port.onMessage.addListener(async (msg) => {
-    if (msg?.type !== "SCAN_WITH_PROGRESS" && msg?.type !== "SCAN_FOLDER_WITH_PROGRESS") return;
+    if (msg?.type !== "SCAN_FOLDER_WITH_PROGRESS") return;
     const sendProgress = (percent, label, subtext = "") => {
       try { port.postMessage({ type: "progress", percent, label, subtext }); } catch {}
     };
     try {
       sendProgress(1, "Starting scan", msg.fileName || "");
-      const result = msg?.type === "SCAN_FOLDER_WITH_PROGRESS"
-        ? await scanFolder(msg.entries, msg.fileName, msg.options, sendProgress)
-        : await scanZip(msg.bytes, msg.fileName, msg.options, sendProgress);
+      const result = await scanFolder(msg.entries, msg.fileName, msg.options, sendProgress);
       sendProgress(100, "Done", `${result.count || 0} rows ready`);
       port.postMessage({ type: "result", payload: result });
     } catch (error) {

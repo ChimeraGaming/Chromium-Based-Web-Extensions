@@ -17,6 +17,7 @@ const defaults = {
   modrinthApiKey: "",
   preferAdditionalSources: false,
   minecraftVersionDatabase: [
+    "26.4.1","26.4","26.3","26.2","26.1.2",
     "26.1.1",
     "26.1",
     "1.21.11","1.21.10","1.21.9","1.21.8","1.21.7","1.21.6","1.21.5","1.21.4","1.21.3","1.21.2","1.21.1","1.21",
@@ -330,6 +331,7 @@ function clearCache() {
   });
 }
 
+chrome.runtime.sendMessage({ type: "REFRESH_GAME_VERSIONS" }, () => void chrome.runtime.lastError);
 document.getElementById("saveBtn").addEventListener("click", saveSettings);
 document.getElementById("clearCacheBtn").addEventListener("click", clearCache);
 document.getElementById("additionalSourceUrls").addEventListener("input", updateAdditionalSourceSummary);
@@ -337,6 +339,16 @@ document.getElementById("preferAdditionalSources").addEventListener("change", up
 loadSettings();
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName === "sync" && changes?.minecraftVersionDatabase) {
+    const box = document.getElementById("minecraftVersionDatabase");
+    const listed = box.value.split("\n").map((version) => version.trim()).filter(Boolean);
+    const before = changes.minecraftVersionDatabase.oldValue || defaults.minecraftVersionDatabase;
+    const added = (changes.minecraftVersionDatabase.newValue || []).filter((version) => !before.includes(version) && !listed.includes(version));
+    if (added.length) {
+      box.value = [...added, ...listed].join("\n");
+      populateVersions(document.getElementById("targetVersion").value, [...added, ...listed]);
+    }
+  }
   if (areaName !== "sync" || !changes?.theme) return;
   const theme = normalizeTheme(changes.theme.newValue);
   document.getElementById("theme").value = theme;

@@ -1,15 +1,22 @@
 {
   "manifest_version": 3,
   "name": "Amazon Save for Later Organizer",
-  "version": "2.1",
-  "description": "Organize and recover lost 'Save for Later' Amazon items with a sidebar UI.",
+  "version": "3.0",
+  "description": "Scans your Amazon 'Save for Later' items and sorts them into categories in a sidebar.",
   "permissions": ["scripting", "storage"],
   "host_permissions": ["https://www.amazon.com/*"],
   "content_scripts": [
     {
       "matches": ["https://www.amazon.com/*"],
-      "js": ["content.js"],
+      "js": ["filter.js", "search.js", "content.js", "delete.js", "lookup.js", "scan.js", "trending.js"],
       "css": ["style.css"]
+    },
+    {
+      "matches": ["https://www.amazon.com/*cart*"],
+      "js": ["recorder.js"],
+      "all_frames": true,
+      "run_at": "document_start",
+      "world": "MAIN"
     }
   ],
   "background": {

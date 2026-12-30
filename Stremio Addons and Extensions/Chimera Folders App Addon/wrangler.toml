@@ -1,0 +1,16 @@
+name = "chimera-folders"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "chimera-folders"
+
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "7117"
+simple = { limit = 60, period = 60 }

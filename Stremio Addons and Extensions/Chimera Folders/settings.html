@@ -1,1150 +1,885 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="utf-8">
+    <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Chimera Folders Settings</title>
+    <link rel="icon" href="icon.png">
     <style>
         :root {
             color-scheme: dark;
-            --page-bg: #17133a;
-            --panel-bg: rgba(28, 28, 28, 0.92);
-            --panel-border: rgba(123, 97, 255, 0.3);
-            --text-main: #ffffff;
-            --text-muted: #b7b7cc;
-            --accent-start: #7b61ff;
-            --accent-end: #0040ff;
-            --input-bg: #2a2a2a;
-            --input-border: #4b4b62;
-            --success-bg: rgba(44, 132, 86, 0.22);
-            --success-border: rgba(76, 190, 122, 0.45);
-            --error-bg: rgba(154, 43, 43, 0.22);
-            --error-border: rgba(230, 92, 92, 0.45);
+            --page: #0d0c22;
+            --panel: #15142e;
+            --raised: #201f42;
+            --button: #2c2a58;
+            --line: #26244a;
+            --border: #2c2a55;
+            --text: #f2f1fb;
+            --soft: #dcd9f2;
+            --muted: #aeabd0;
+            --primary: #6d4bea;
+            --accent: #b9a8ff;
         }
 
         * {
             box-sizing: border-box;
+            scrollbar-width: thin;
+            scrollbar-color: #3d3a70 transparent;
+        }
+
+        [hidden] {
+            display: none !important;
         }
 
         body {
             margin: 0;
-            min-height: 100vh;
-            font-family: Arial, sans-serif;
-            background:
-                radial-gradient(circle at top left, rgba(123, 97, 255, 0.25), transparent 34%),
-                radial-gradient(circle at bottom right, rgba(0, 64, 255, 0.22), transparent 30%),
-                var(--page-bg);
-            color: var(--text-main);
+            background: var(--page);
+            color: var(--text);
+            font: 15px/1.5 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
+        }
+
+        button,
+        input,
+        select {
+            color: inherit;
+            font: inherit;
+        }
+
+        a {
+            color: var(--accent);
+        }
+
+        :focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
         }
 
         .page {
-            max-width: 860px;
+            display: grid;
+            grid-template-columns: 220px minmax(0, 1fr);
+            gap: 32px;
+            max-width: 1040px;
             margin: 0 auto;
-            padding: 30px 18px 42px;
+            padding: 36px 24px 96px;
         }
 
-        .hero {
-            margin-bottom: 18px;
+        .side {
+            position: sticky;
+            top: 36px;
+            align-self: start;
         }
 
-        .hero h1 {
-            margin: 0 0 10px;
-            font-size: clamp(1.6rem, 3vw, 2.2rem);
-        }
-
-        .hero p {
-            margin: 0;
-            max-width: 720px;
-            color: var(--text-muted);
-            font-size: 0.84rem;
-            line-height: 1.4;
-        }
-
-        .settings-view-panel {
-            margin-bottom: 18px;
-        }
-
-        .settings-view-row {
+        .brand {
             display: flex;
-            flex-wrap: wrap;
             align-items: center;
             gap: 12px;
+            margin-bottom: 24px;
         }
 
-        .settings-view-label {
-            font-weight: 700;
-            color: var(--text-main);
+        .brand img {
+            width: 40px;
+            height: 40px;
+            border-radius: 11px;
         }
 
-        .settings-view-select {
-            max-width: 260px;
+        .brand strong {
+            display: block;
+            font-size: 16px;
+            line-height: 1.25;
         }
 
-        .grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        .brand span {
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        nav {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        nav button {
+            display: flex;
+            align-items: center;
             gap: 12px;
-            margin-bottom: 12px;
+            height: 42px;
+            padding: 0 14px;
+            border: none;
+            border-radius: 12px;
+            background: none;
+            color: var(--soft);
+            font-weight: 600;
+            text-align: left;
+            cursor: pointer;
         }
 
-        .section-block {
-            margin-bottom: 12px;
+        nav button:hover {
+            background: var(--panel);
         }
 
-        .panel {
-            background: var(--panel-bg);
-            border: 1px solid var(--panel-border);
-            border-radius: 14px;
-            padding: 16px;
-            box-shadow: 0 16px 30px rgba(0, 0, 0, 0.22);
-            backdrop-filter: blur(8px);
+        nav button[aria-selected='true'] {
+            background: var(--raised);
+            color: #fff;
         }
 
-        .panel h2 {
-            margin: 0 0 8px;
-            font-size: 1rem;
+        nav button[aria-selected='true'] svg {
+            color: var(--accent);
         }
 
-        .panel p {
-            margin: 0 0 12px;
-            color: var(--text-muted);
-            font-size: 0.84rem;
-            line-height: 1.4;
+        svg {
+            flex: none;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
         }
 
-        .section-toggle {
-            width: 100%;
+        .links {
+            display: flex;
+            gap: 16px;
+            margin-top: 24px;
+            padding: 16px 14px 0;
+            border-top: 1px solid var(--line);
+            font-size: 13px;
+        }
+
+        h1 {
+            margin: 0 0 20px;
+            font-size: 26px;
+            line-height: 1.2;
+        }
+
+        h2 {
+            margin: 0 0 4px;
+            font-size: 16px;
+        }
+
+        .card {
+            margin-bottom: 16px;
+            padding: 20px;
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            background: var(--panel);
+        }
+
+        .card > p,
+        .hint {
+            margin: 0 0 16px;
+            max-width: 64ch;
+            color: var(--muted);
+            font-size: 14px;
+        }
+
+        .card > p.hint,
+        .hint {
+            margin: 16px 0 0;
+        }
+
+        .card > p:last-child {
+            margin-bottom: 0;
+        }
+
+        .tiles {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .tile {
+            padding: 16px 18px;
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            background: var(--panel);
+        }
+
+        .tile span {
+            display: block;
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .tile strong {
+            display: block;
+            font-size: 26px;
+            line-height: 1.3;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .rows {
+            padding: 4px 20px;
+        }
+
+        .row {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 12px;
-            padding: 0;
-            border: none;
-            background: transparent;
-            color: inherit;
-            font: inherit;
-            text-align: left;
+            gap: 20px;
+            padding: 14px 0;
+        }
+
+        .row + .row {
+            border-top: 1px solid var(--line);
+        }
+
+        .row strong {
+            display: block;
+            color: var(--text);
+            font-size: 15px;
+            font-weight: 600;
+        }
+
+        .row span {
+            display: block;
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        label.row {
             cursor: pointer;
-            box-shadow: none;
         }
 
-        .section-toggle:hover {
-            transform: none;
-            box-shadow: none;
+        .switch {
+            appearance: none;
+            position: relative;
+            flex: none;
+            width: 44px;
+            height: 26px;
+            margin: 0;
+            border-radius: 13px;
+            background: #3a3768;
+            cursor: pointer;
+            transition: background 0.15s;
         }
 
-        .section-toggle-label {
-            font: inherit;
-            font-weight: 700;
+        .switch::after {
+            content: '';
+            position: absolute;
+            top: 3px;
+            left: 3px;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #fff;
+            transition: transform 0.15s;
         }
 
-        .section-toggle-icon {
+        .switch:checked {
+            background: var(--primary);
+        }
+
+        .switch:checked::after {
+            transform: translateX(18px);
+        }
+
+        .switch:disabled,
+        button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .layouts {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .layouts label {
+            position: relative;
+            cursor: pointer;
+        }
+
+        .layouts input {
+            position: absolute;
+            opacity: 0;
+        }
+
+        .layouts b {
+            display: block;
+            margin-top: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            text-align: center;
+        }
+
+        .preview {
+            position: relative;
+            display: block;
+            aspect-ratio: 16 / 10;
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            background:
+                linear-gradient(#26244a, #26244a) 50% 28% / 78% 24% no-repeat,
+                linear-gradient(#26244a, #26244a) 50% 74% / 78% 24% no-repeat,
+                var(--page);
+            overflow: hidden;
+        }
+
+        .preview::after {
+            content: '';
+            position: absolute;
+            top: 12%;
+            bottom: 6%;
+            left: 4%;
+            width: 30%;
+            border-radius: 5px;
+            background: repeating-linear-gradient(#a792ff 0 3px, transparent 3px 10px) 50% 10px / 70% 100% no-repeat, #4a35a8;
+        }
+
+        .preview.right::after {
+            right: 4%;
+            left: auto;
+        }
+
+        .preview.window::after {
+            top: 20%;
+            bottom: 16%;
+            left: 26%;
+            width: 38%;
+        }
+
+        .preview.compact::after {
+            top: 26%;
+            bottom: 28%;
+            left: 34%;
+            width: 27%;
+            background-size: 70% 100%;
+        }
+
+        .layouts label:hover .preview {
+            border-color: #55528a;
+        }
+
+        .layouts input:checked + .preview {
+            border-color: var(--accent);
+        }
+
+        .layouts input:focus-visible + .preview {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
+        }
+
+        .layouts input:checked ~ b {
+            color: var(--accent);
+        }
+
+        .button {
+            min-height: 40px;
+            padding: 8px 18px;
+            border: none;
+            border-radius: 12px;
+            background: var(--button);
+            color: #fff;
+            font-size: 14px;
+            font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+
+        a.button {
             display: inline-flex;
             align-items: center;
-            justify-content: center;
-            width: 24px;
-            min-width: 24px;
-            height: 24px;
-            border-radius: 999px;
-            background: rgba(123, 97, 255, 0.2);
-            border: 1px solid rgba(123, 97, 255, 0.38);
-            color: var(--text-main);
-            font-size: 0.94rem;
-            line-height: 1;
+            text-decoration: none;
         }
 
-        .section-body {
-            margin-top: 12px;
-        }
-
-        .summary {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-            gap: 8px;
-        }
-
-        .stats-summary {
-            grid-template-columns: repeat(2, minmax(130px, 1fr));
-        }
-
-        .metric {
-            padding: 10px;
-            border-radius: 10px;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-        }
-
-        .metric-wide {
-            grid-column: 1 / -1;
-        }
-
-        .metric span {
-            display: block;
-            color: var(--text-muted);
-            font-size: 0.74rem;
-            margin-bottom: 4px;
-        }
-
-        .metric strong {
-            font-size: 0.98rem;
-            line-height: 1.3;
-        }
-
-        .metric-time {
-            display: block;
-            line-height: 1.5;
-            word-break: break-word;
-        }
-
-        .mode-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 8px;
-        }
-
-        .security-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 8px;
-            margin-top: 12px;
-        }
-
-        .mode-card {
-            display: block;
-            padding: 10px;
-            border-radius: 10px;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            cursor: pointer;
-        }
-
-        .mode-card input {
-            margin-right: 8px;
-        }
-
-        .mode-card strong {
-            display: inline-block;
-            margin-bottom: 6px;
-        }
-
-        .mode-card span {
-            display: block;
-            color: var(--text-muted);
-            font-size: 0.84rem;
-            line-height: 1.4;
-        }
-
-        .field-card {
+        .row-actions {
             display: flex;
-            flex-direction: column;
-            gap: 8px;
-            padding: 10px;
-            border-radius: 10px;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-        }
-
-        .field-card span {
-            color: var(--text-muted);
-            font-size: 0.84rem;
-        }
-
-        .toggle-row {
-            display: flex;
-            align-items: center;
+            flex: none;
             gap: 10px;
-            margin-top: 12px;
-            padding: 10px;
-            border-radius: 10px;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid rgba(255, 255, 255, 0.08);
         }
 
-        .toggle-row label {
-            font-weight: 700;
+        .button.primary {
+            background: var(--primary);
         }
 
-        .explain-note {
-            margin-top: 10px;
-            color: var(--text-muted);
-            font-size: 0.84rem;
-            line-height: 1.4;
+        .button.danger {
+            background: #3a2140;
+            color: #ffb3c4;
+        }
+
+        .button:hover:not(:disabled) {
+            filter: brightness(1.18);
         }
 
         .button-row {
             display: flex;
             flex-wrap: wrap;
-            gap: 8px;
-            margin-top: 12px;
+            gap: 10px;
+            margin-top: 16px;
         }
 
-        button,
-        .file-input {
-            border: none;
-            border-radius: 10px;
-            padding: 9px 12px;
-            font-size: 0.9rem;
-            font-weight: 700;
+        .field span {
+            display: block;
+            margin-bottom: 6px;
+            color: var(--soft);
+            font-size: 13px;
+            font-weight: 600;
         }
 
-        button {
-            cursor: pointer;
-            color: var(--text-main);
-            background: linear-gradient(to bottom, var(--accent-start), var(--accent-end));
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        .fields {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px;
         }
 
-        .secondary-button {
-            background: linear-gradient(to bottom, #6d6d6d, #474747);
+        .text-input {
+            width: 100%;
+            height: 42px;
+            padding: 0 14px;
+            border: 1px solid #3a3768;
+            border-radius: 12px;
+            background: var(--page);
         }
 
-        button:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 0 10px rgba(123, 97, 255, 0.65);
-        }
-
-        .secondary-button:hover {
-            box-shadow: 0 0 10px rgba(160, 160, 160, 0.35);
-        }
-
-        button:disabled {
-            opacity: 0.6;
-            cursor: not-allowed;
-            transform: none;
-            box-shadow: none;
-        }
-
-        button.section-toggle {
-            min-height: 0;
-            padding: 0;
-            border-radius: 0;
-            background: transparent;
-            color: inherit;
-            box-shadow: none;
-            transition: none;
-        }
-
-        button.section-toggle:hover {
-            background: transparent;
-            transform: none;
-            box-shadow: none;
+        .text-input:focus-visible {
+            outline: none;
+            border-color: var(--accent);
         }
 
         .file-input {
             width: 100%;
-            color: var(--text-main);
-            background: var(--input-bg);
-            border: 1px solid var(--input-border);
-        }
-
-        .text-input,
-        .select-input {
-            width: 100%;
-            color: var(--text-main);
-            background: var(--input-bg);
-            border: 1px solid var(--input-border);
-            border-radius: 10px;
-            padding: 9px 12px;
-            font-size: 0.9rem;
-            color-scheme: dark;
-        }
-
-        .select-input option,
-        .select-input optgroup {
-            color: var(--text-main);
-            background: #231f4d;
+            color: var(--muted);
+            font-size: 14px;
         }
 
         .file-input::file-selector-button {
-            margin-right: 12px;
+            min-height: 40px;
+            margin-right: 14px;
+            padding: 8px 18px;
             border: none;
-            border-radius: 10px;
-            padding: 10px 14px;
-            font-weight: 700;
-            color: var(--text-main);
-            background: linear-gradient(to bottom, var(--accent-start), var(--accent-end));
+            border-radius: 12px;
+            background: var(--button);
+            color: #fff;
+            font: inherit;
+            font-weight: 600;
             cursor: pointer;
         }
 
-        .note {
-            margin-top: 12px;
-            font-size: 0.84rem;
-            color: var(--text-muted);
-            line-height: 1.4;
+        .auto-backup-list {
+            color: var(--muted);
+            font-size: 14px;
         }
 
-        .backup-split {
+        .auto-backup-row {
             display: flex;
-            align-items: stretch;
-            gap: 18px;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 10px 0;
+            border-top: 1px solid var(--line);
         }
 
-        .backup-pane {
-            flex: 1;
-            min-width: 0;
+        .auto-backup-row strong {
+            color: var(--text);
+            font-weight: 600;
         }
 
-        .backup-pane p {
-            margin-bottom: 14px;
+        .auto-backup-row span {
+            display: block;
+            font-size: 13px;
         }
 
-        .backup-option-row {
-            width: 100%;
-            min-height: 46px;
-            margin-top: 0;
+        .trakt-steps {
+            margin: 0 0 16px;
+            padding-left: 20px;
+            color: var(--soft);
         }
 
-        .backup-divider {
-            width: 1px;
-            align-self: stretch;
-            background: rgba(255, 255, 255, 0.12);
+        .trakt-steps li + li {
+            margin-top: 6px;
+        }
+
+        code {
+            padding: 2px 6px;
+            border-radius: 6px;
+            background: var(--page);
+            font-size: 13px;
+            overflow-wrap: anywhere;
+        }
+
+        .trakt-code {
+            margin-top: 16px;
+            padding: 16px;
+            border-radius: 14px;
+            background: var(--raised);
+        }
+
+        .trakt-code strong {
+            display: block;
+            margin-top: 4px;
+            font-size: 28px;
+            letter-spacing: 4px;
         }
 
         .status {
-            min-height: 44px;
-            margin-top: 18px;
-            border-radius: 10px;
-            padding: 12px 14px;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            color: var(--text-muted);
+            position: fixed;
+            bottom: 28px;
+            left: 50%;
+            z-index: 20;
+            max-width: min(560px, calc(100vw - 32px));
+            padding: 12px 22px;
+            border: 1px solid #4a4790;
+            border-radius: 12px;
+            background: #2a2858;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+            opacity: 0;
+            pointer-events: none;
+            transform: translate(-50%, 8px);
+            transition: opacity 0.2s, transform 0.2s;
+        }
+
+        .status.visible {
+            opacity: 1;
+            transform: translate(-50%, 0);
         }
 
         .status.success {
-            background: var(--success-bg);
-            border-color: var(--success-border);
-            color: var(--text-main);
+            border-color: #3f8f66;
+            background: #1d3a35;
         }
 
         .status.error {
-            background: var(--error-bg);
-            border-color: var(--error-border);
-            color: var(--text-main);
+            border-color: #a34a64;
+            background: #43203a;
         }
 
         .credential-prompt-backdrop {
             position: fixed;
             inset: 0;
+            z-index: 10;
             display: flex;
             align-items: center;
             justify-content: center;
             padding: 18px;
-            background: rgba(0, 0, 0, 0.5);
-            z-index: 1000;
+            background: rgba(7, 6, 20, 0.72);
         }
 
         .credential-prompt-box {
             width: min(420px, 100%);
-            padding: 18px;
-            border-radius: 12px;
-            background: var(--panel-bg);
-            border: 1px solid var(--panel-border);
-            box-shadow: 0 18px 36px rgba(0, 0, 0, 0.35);
+            padding: 22px;
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            background: var(--panel);
         }
 
         .credential-prompt-box h3 {
-            margin: 0 0 10px;
-            font-size: 1rem;
+            margin: 0 0 8px;
+            font-size: 18px;
         }
 
         .credential-prompt-box p {
-            margin: 0 0 12px;
-            color: var(--text-muted);
-            font-size: 0.84rem;
-            line-height: 1.4;
+            margin: 0 0 14px;
+            color: var(--muted);
+            font-size: 14px;
         }
 
         .credential-prompt-error {
-            min-height: 18px;
             margin-top: 8px;
-            color: #ff9d9d;
-            font-size: 0.8rem;
+            color: #ffb3c4;
+            font-size: 13px;
         }
 
         .credential-prompt-error:empty {
             display: none;
         }
 
-        .footer {
-            margin-top: 20px;
-            color: var(--text-muted);
-            font-size: 0.84rem;
-        }
-
-        body.settings-view-compact .page {
-            max-width: 760px;
-            padding: 20px 14px 30px;
-            font-family: "Segoe UI", Arial, sans-serif;
-        }
-
-        body.settings-view-compact .hero {
-            margin-bottom: 12px;
-        }
-
-        body.settings-view-compact .hero h1 {
-            font-size: clamp(1.35rem, 2.6vw, 1.8rem);
-            letter-spacing: 0.01em;
-        }
-
-        body.settings-view-compact .hero p,
-        body.settings-view-compact .panel p,
-        body.settings-view-compact .mode-card span,
-        body.settings-view-compact .field-card span,
-        body.settings-view-compact .explain-note,
-        body.settings-view-compact .note,
-        body.settings-view-compact .footer {
-            font-size: 0.78rem;
-            line-height: 1.32;
-        }
-
-        body.settings-view-compact .grid {
-            gap: 10px;
-            margin-bottom: 10px;
-        }
-
-        body.settings-view-compact .section-block {
-            margin-bottom: 10px;
-        }
-
-        body.settings-view-compact .panel {
-            padding: 12px 12px 10px;
-            border-radius: 10px;
-            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.2);
-            backdrop-filter: none;
-        }
-
-        body.settings-view-compact .panel h2 {
-            margin-bottom: 7px;
-            padding-bottom: 5px;
-            font-size: 0.95rem;
-            border-bottom: 1px solid rgba(123, 97, 255, 0.18);
-        }
-
-        body.settings-view-compact .summary {
-            gap: 6px;
-            grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
-        }
-
-        body.settings-view-compact .metric {
-            padding: 8px 9px;
-            border-radius: 8px;
-            background: rgba(255, 255, 255, 0.03);
-        }
-
-        body.settings-view-compact .metric span {
-            margin-bottom: 3px;
-            font-size: 0.69rem;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
-        }
-
-        body.settings-view-compact .metric strong {
-            font-size: 0.88rem;
-        }
-
-        body.settings-view-compact .mode-grid,
-        body.settings-view-compact .security-grid {
-            gap: 6px;
-            margin-top: 10px;
-            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-        }
-
-        body.settings-view-compact .mode-card,
-        body.settings-view-compact .field-card,
-        body.settings-view-compact .toggle-row {
-            padding: 8px 9px;
-            border-radius: 8px;
-        }
-
-        body.settings-view-compact .button-row {
-            gap: 6px;
-            margin-top: 10px;
-        }
-
-        body.settings-view-compact button,
-        body.settings-view-compact .file-input,
-        body.settings-view-compact .text-input,
-        body.settings-view-compact .select-input {
-            padding: 8px 10px;
-            border-radius: 8px;
-            font-size: 0.84rem;
-        }
-
-        body.settings-view-compact .status {
-            min-height: 40px;
-            margin-top: 14px;
-            padding: 10px 12px;
-        }
-
-        body.settings-view-compact .settings-view-select {
-            max-width: 220px;
-        }
-
-        body.settings-view-compact .backup-split {
-            gap: 12px;
-        }
-
-        body.settings-view-properties {
-            background:
-                linear-gradient(180deg, rgba(23, 19, 58, 0.98), rgba(18, 14, 42, 0.98)),
-                var(--page-bg);
-        }
-
-        body.settings-view-properties .page {
-            max-width: 760px;
-            padding: 18px 14px 30px;
-            font-family: "Segoe UI", Arial, sans-serif;
-        }
-
-        body.settings-view-properties .hero {
-            margin-bottom: 14px;
-            padding: 10px 12px;
-            border: 1px solid rgba(123, 97, 255, 0.2);
-            border-radius: 8px;
-            background: linear-gradient(180deg, rgba(123, 97, 255, 0.14), rgba(255, 255, 255, 0.02));
-        }
-
-        body.settings-view-properties .hero h1 {
-            font-size: clamp(1.18rem, 2.1vw, 1.5rem);
-            margin-bottom: 6px;
-        }
-
-        body.settings-view-properties .hero p {
-            font-size: 0.78rem;
-            line-height: 1.35;
-        }
-
-        body.settings-view-properties .grid {
-            display: block;
-            margin-bottom: 0;
-        }
-
-        body.settings-view-properties .grid > .panel + .panel {
-            margin-top: 14px;
-        }
-
-        body.settings-view-properties .section-block {
-            margin-bottom: 14px;
-        }
-
-        body.settings-view-properties .panel {
-            padding: 0;
-            border: none;
-            border-radius: 0;
-            box-shadow: none;
-            background: transparent;
-            backdrop-filter: none;
-        }
-
-        body.settings-view-properties .panel h2 {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            margin: 0 0 12px;
-            padding: 0;
-            border: none;
-            color: #ffffff;
-            font-size: 0.95rem;
-            font-weight: 700;
-            letter-spacing: 0;
-            text-transform: none;
-        }
-
-        body.settings-view-properties .panel h2::after {
-            display: none;
-        }
-
-        body.settings-view-properties .section-toggle {
-            width: 100%;
-            justify-content: flex-start;
-            font-size: inherit;
-        }
-
-        body.settings-view-properties .section-toggle::after {
-            content: '';
-            display: block;
-            flex: 1;
-            order: 2;
-            height: 1px;
-            background: linear-gradient(90deg, rgba(123, 97, 255, 0.38), rgba(123, 97, 255, 0.08));
-        }
-
-        body.settings-view-properties .section-toggle-label {
-            order: 1;
-        }
-
-        body.settings-view-properties .section-toggle-icon {
-            order: 3;
-            width: 20px;
-            min-width: 20px;
-            height: 20px;
-            border-radius: 4px;
-            background: rgba(255, 255, 255, 0.04);
-            border-color: rgba(123, 97, 255, 0.22);
-            font-size: 0.8rem;
-        }
-
-        body.settings-view-properties .panel p,
-        body.settings-view-properties .mode-card span,
-        body.settings-view-properties .field-card span,
-        body.settings-view-properties .explain-note,
-        body.settings-view-properties .note,
-        body.settings-view-properties .footer {
-            font-size: 0.78rem;
-            line-height: 1.35;
-        }
-
-        body.settings-view-properties .panel p {
-            margin: 0 0 10px;
-            color: var(--text-muted);
-        }
-
-        body.settings-view-properties .settings-view-row {
-            align-items: center;
-            gap: 10px;
-        }
-
-        body.settings-view-properties .settings-view-label {
-            min-width: 96px;
-            font-size: 0.8rem;
-            font-weight: 600;
-        }
-
-        body.settings-view-properties .settings-view-select {
-            max-width: 220px;
-        }
-
-        body.settings-view-properties .summary,
-        body.settings-view-properties .stats-summary {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 8px;
-        }
-
-        body.settings-view-properties .metric {
-            display: grid;
-            grid-template-columns: minmax(120px, 160px) minmax(0, 1fr);
-            align-items: center;
-            gap: 10px;
-            padding: 0;
-            border: none;
-            border-radius: 0;
-            background: transparent;
-        }
-
-        body.settings-view-properties .metric-wide {
-            grid-column: auto;
-        }
-
-        body.settings-view-properties .metric span {
-            margin: 0;
-            color: #d7d7ea;
-            font-size: 0.78rem;
-            letter-spacing: 0;
-            text-transform: none;
-        }
-
-        body.settings-view-properties .metric strong {
-            display: flex;
-            align-items: center;
-            min-height: 30px;
-            width: 100%;
-            padding: 6px 10px;
-            border: 1px solid rgba(123, 97, 255, 0.22);
-            border-radius: 4px;
-            background: rgba(255, 255, 255, 0.04);
-            color: #ffffff;
-            font-size: 0.83rem;
-            font-weight: 600;
-        }
-
-        body.settings-view-properties .metric-time {
-            line-height: 1.3;
-            word-break: break-word;
-        }
-
-        body.settings-view-properties .backup-split {
-            flex-direction: column;
-            gap: 10px;
-        }
-
-        body.settings-view-properties .backup-pane {
-            padding: 0;
-        }
-
-        body.settings-view-properties .backup-option-row {
-            min-height: 30px;
-            margin-top: 0;
-        }
-
-        body.settings-view-properties .backup-divider {
-            width: 100%;
-            height: 1px;
-            background: rgba(123, 97, 255, 0.16);
-        }
-
-        body.settings-view-properties .mode-grid,
-        body.settings-view-properties .security-grid {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 8px;
-            margin-top: 10px;
-        }
-
-        body.settings-view-properties .mode-card,
-        body.settings-view-properties .field-card {
-            display: grid;
-            grid-template-columns: minmax(120px, 160px) minmax(0, 1fr);
-            align-items: center;
-            gap: 10px;
-            padding: 0;
-            border: none;
-            border-radius: 0;
-            background: transparent;
-        }
-
-        body.settings-view-properties .mode-card input {
-            margin: 0;
-        }
-
-        body.settings-view-properties .mode-card strong,
-        body.settings-view-properties .field-card span {
-            margin: 0;
-            color: #d7d7ea;
-            font-size: 0.78rem;
-            font-weight: 600;
-        }
-
-        body.settings-view-properties .mode-card span {
-            grid-column: 2;
-            margin-top: 2px;
-            color: var(--text-muted);
-            font-size: 0.75rem;
-        }
-
-        body.settings-view-properties .mode-card strong {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            margin-bottom: 0;
-        }
-
-        body.settings-view-properties .mode-card input + strong {
-            display: inline;
-        }
-
-        body.settings-view-properties .field-card span {
-            align-self: center;
-        }
-
-        body.settings-view-properties .toggle-row {
-            display: grid;
-            grid-template-columns: 18px minmax(0, 1fr);
-            align-items: center;
-            gap: 10px;
-            margin-top: 10px;
-            padding: 0;
-            border: none;
-            border-radius: 0;
-            background: transparent;
-        }
-
-        body.settings-view-properties .toggle-row label {
-            font-weight: 600;
-            font-size: 0.78rem;
-        }
-
-        body.settings-view-properties button,
-        body.settings-view-properties .file-input,
-        body.settings-view-properties .text-input,
-        body.settings-view-properties .select-input {
-            min-height: 30px;
-            padding: 6px 10px;
-            border-radius: 4px;
-            font-size: 0.82rem;
-        }
-
-        body.settings-view-properties .file-input,
-        body.settings-view-properties .text-input,
-        body.settings-view-properties .select-input {
-            background: rgba(255, 255, 255, 0.04);
-            border-color: rgba(123, 97, 255, 0.22);
-            color-scheme: dark;
-        }
-
-        body.settings-view-properties .select-input option,
-        body.settings-view-properties .select-input optgroup {
-            color: var(--text-main);
-            background: #211c47;
-        }
-
-        body.settings-view-properties .button-row {
-            gap: 8px;
-            margin-top: 12px;
-        }
-
-        body.settings-view-properties .button-row button {
-            min-width: 148px;
-        }
-
-        body.settings-view-properties .status {
-            min-height: 38px;
-            margin-top: 14px;
-            padding: 10px 12px;
-            border-radius: 4px;
-        }
-
-        body.settings-view-properties .credential-prompt-box {
-            border-radius: 6px;
-            box-shadow: 0 14px 28px rgba(0, 0, 0, 0.32);
-        }
-
-        body.settings-view-properties .footer {
-            margin-top: 14px;
-        }
-
-        @media (max-width: 720px) {
-            .backup-split {
-                flex-direction: column;
-                gap: 16px;
+        @media (max-width: 820px) {
+            .page {
+                grid-template-columns: minmax(0, 1fr);
+                gap: 20px;
+                padding-top: 20px;
             }
 
-            .backup-divider {
-                width: 100%;
-                height: 1px;
+            .side {
+                position: static;
+            }
+
+            .brand {
+                margin-bottom: 14px;
+            }
+
+            nav {
+                flex-direction: row;
+                flex-wrap: wrap;
+            }
+
+            .links {
+                margin-top: 12px;
+                padding: 12px 0 0;
+            }
+
+            .tiles,
+            .layouts {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 520px) {
+            .fields {
+                grid-template-columns: minmax(0, 1fr);
             }
         }
     </style>
 </head>
-<body class="settings-view-compact">
-    <main class="page">
-        <section class="hero">
-            <h1>Chimera Folders 4.1</h1>
-            <p>Choose how the folder panel appears on Stremio Web, control fullscreen auto hide, and manage your full backups from one place.</p>
-        </section>
-
-        <section class="panel settings-view-panel" data-section-id="settings-views">
-            <h2>
-                <button class="section-toggle" type="button" aria-expanded="true" aria-controls="section-body-settings-views">
-                    <span class="section-toggle-label">Settings Views</span>
-                    <span class="section-toggle-icon" aria-hidden="true">-</span>
-                </button>
-            </h2>
-            <div id="section-body-settings-views" class="section-body">
-                <div class="settings-view-row">
-                    <label class="settings-view-label" for="settings-view-mode">View style</label>
-                    <select id="settings-view-mode" class="select-input settings-view-select">
-                        <option value="default">Default</option>
-                        <option value="property-sheet">Properties</option>
-                    </select>
+<body>
+    <div class="page">
+        <aside class="side">
+            <div class="brand">
+                <img src="icon.png" alt="">
+                <div>
+                    <strong>Chimera Folders</strong>
+                    <span>Version <span data-app-version></span></span>
                 </div>
-                <div class="note">Default keeps the compact 4.1 layout.<br>Properties shifts the page into a Windows properties style.</div>
             </div>
-        </section>
-
-        <section class="grid section-block">
-            <article class="panel" data-section-id="current-data">
-                <h2>
-                    <button class="section-toggle" type="button" aria-expanded="true" aria-controls="section-body-current-data">
-                        <span class="section-toggle-label">Current Data</span>
-                        <span class="section-toggle-icon" aria-hidden="true">-</span>
-                    </button>
-                </h2>
-                <div id="section-body-current-data" class="section-body">
-                    <div class="summary">
-                        <div class="metric">
-                            <span>Folders</span>
-                            <strong id="folder-count">0</strong>
-                        </div>
-                        <div class="metric">
-                            <span>Saved Links</span>
-                            <strong id="item-count">0</strong>
-                        </div>
-                        <div class="metric">
-                            <span>View Mode</span>
-                            <strong id="layout-mode-label">Sidebar Left</strong>
-                        </div>
-                        <div class="metric">
-                            <span>Auto Hide</span>
-                            <strong id="autohide-state">On</strong>
-                        </div>
-                    </div>
-                </div>
-            </article>
-
-            <article class="panel" data-section-id="statistics">
-                <h2>
-                    <button class="section-toggle" type="button" aria-expanded="true" aria-controls="section-body-statistics">
-                        <span class="section-toggle-label">Statistics</span>
-                        <span class="section-toggle-icon" aria-hidden="true">-</span>
-                    </button>
-                </h2>
-                <div id="section-body-statistics" class="section-body">
-                    <div class="summary stats-summary">
-                        <div class="metric">
-                            <span>Shows Watched</span>
-                            <strong id="shows-watched">0</strong>
-                        </div>
-                        <div class="metric">
-                            <span>Movies Watched</span>
-                            <strong id="movies-watched">0</strong>
-                        </div>
-                        <div class="metric metric-wide">
-                            <span>Total Time</span>
-                            <strong id="total-watch-time" class="metric-time">0 Seconds</strong>
-                        </div>
-                    </div>
-                </div>
-            </article>
-        </section>
-
-        <section class="panel section-block" data-section-id="export-import">
-            <h2>
-                <button class="section-toggle" type="button" aria-expanded="true" aria-controls="section-body-export-import">
-                    <span class="section-toggle-label">Export/Import</span>
-                    <span class="section-toggle-icon" aria-hidden="true">-</span>
+            <nav role="tablist" aria-label="Settings" aria-orientation="vertical">
+                <button id="tab-overview" type="button" role="tab" aria-controls="section-overview" data-section="overview">
+                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>
+                    Overview
                 </button>
-            </h2>
-            <div id="section-body-export-import" class="section-body">
-                <div class="backup-split">
-                    <div class="backup-pane">
-                        <p>Download a full backup file with folders, saved links, and current settings.</p>
-                        <div class="toggle-row backup-option-row">
-                            <input id="export-remove-locks" type="checkbox">
-                            <label for="export-remove-locks">Remove Locks</label>
+                <button id="tab-panel" type="button" role="tab" aria-controls="section-panel" data-section="panel">
+                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M9 5v14"/></svg>
+                    Folder panel
+                </button>
+                <button id="tab-locks" type="button" role="tab" aria-controls="section-locks" data-section="locks">
+                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+                    Locks
+                </button>
+                <button id="tab-trakt" type="button" role="tab" aria-controls="section-trakt" data-section="trakt">
+                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg>
+                    Trakt
+                </button>
+                <button id="tab-backups" type="button" role="tab" aria-controls="section-backups" data-section="backups">
+                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/><path d="M12 8v4l3 2"/></svg>
+                    Backups
+                </button>
+            </nav>
+            <div class="links">
+                <a href="https://github.com/ChimeraGaming/Stremio-Addons" target="_blank" rel="noopener noreferrer">GitHub</a>
+                <a href="https://discord.com/invite/stremio-community-667359689780101130" target="_blank" rel="noopener noreferrer">Stremio Discord</a>
+            </div>
+        </aside>
+
+        <main>
+            <section id="section-overview" role="tabpanel" aria-labelledby="tab-overview" data-section-id="overview" hidden>
+                <h1>Overview</h1>
+                <div class="tiles">
+                    <div class="tile"><span>Folders</span><strong id="folder-count">0</strong></div>
+                    <div class="tile"><span>Saved titles</span><strong id="item-count">0</strong></div>
+                    <div class="tile"><span>Shows watched</span><strong id="shows-watched">0</strong></div>
+                    <div class="tile"><span>Movies watched</span><strong id="movies-watched">0</strong></div>
+                </div>
+                <div class="card rows">
+                    <div class="row">
+                        <div><strong>Total watch time</strong><span id="total-watch-time"></span></div>
+                    </div>
+                    <div class="row">
+                        <div><strong>Folder panel</strong><span id="layout-mode-label"></span></div>
+                        <button class="button" type="button" data-open="panel">Change</button>
+                    </div>
+                    <div class="row">
+                        <div><strong>Locks</strong><span id="lock-summary"></span></div>
+                        <button class="button" type="button" data-open="locks">Manage</button>
+                    </div>
+                    <div class="row">
+                        <div><strong>Trakt watched marks</strong><span id="trakt-summary"></span></div>
+                        <button class="button" type="button" data-open="trakt">Manage</button>
+                    </div>
+                    <div class="row">
+                        <div><strong>Last backup</strong><span id="backup-summary"></span></div>
+                        <button class="button" type="button" data-open="backups">View</button>
+                    </div>
+                </div>
+                <div class="card rows">
+                    <div class="row">
+                        <div><strong>Updates</strong><span id="update-summary">Not checked yet.</span></div>
+                        <div class="row-actions">
+                            <a id="update-link" class="button primary" target="_blank" rel="noopener noreferrer" hidden>Get it</a>
+                            <button id="check-update-button" class="button" type="button">Check now</button>
+                        </div>
+                    </div>
+                    <label class="row">
+                        <span><strong>Check for new versions</strong><span>Checks GitHub twice a day and shows a popup in Stremio.</span></span>
+                        <input id="check-updates" class="switch" type="checkbox" role="switch">
+                    </label>
+                </div>
+            </section>
+
+            <section id="section-panel" role="tabpanel" aria-labelledby="tab-panel" data-section-id="panel" hidden>
+                <h1>Folder panel</h1>
+                <div class="card">
+                    <h2>Layout</h2>
+                    <p>Choose where Chimera Folders appears in Stremio Web.</p>
+                    <div class="layouts" role="radiogroup" aria-label="Layout">
+                        <label><input type="radio" name="layout-mode" value="sidebar-left"><span class="preview"></span><b>Sidebar Left</b></label>
+                        <label><input type="radio" name="layout-mode" value="sidebar-right"><span class="preview right"></span><b>Sidebar Right</b></label>
+                        <label><input type="radio" name="layout-mode" value="folder-view"><span class="preview window"></span><b>Folder View</b></label>
+                        <label><input type="radio" name="layout-mode" value="compact-folder-view"><span class="preview compact"></span><b>Compact Folder View</b></label>
+                    </div>
+                </div>
+                <div class="card rows">
+                    <label class="row">
+                        <span><strong>Keep the sidebar pinned</strong><span>If unchecked, hover the edge of the page to open it.</span></span>
+                        <input id="keep-pinned" class="switch" type="checkbox" role="switch">
+                    </label>
+                    <label class="row">
+                        <span><strong>Auto hide while fullscreen playback is active</strong></span>
+                        <input id="autohide-fullscreen" class="switch" type="checkbox" role="switch">
+                    </label>
+                </div>
+                <div class="card rows">
+                    <label class="row">
+                        <span><strong>Cover images</strong><span>Show covers on saved titles.</span></span>
+                        <input id="show-posters" class="switch" type="checkbox" role="switch">
+                    </label>
+                    <label class="row">
+                        <span><strong>Watched marks and progress</strong><span>Show watched titles, seasons, and episodes.</span></span>
+                        <input id="show-watch-marks" class="switch" type="checkbox" role="switch">
+                    </label>
+                    <label class="row">
+                        <span><strong>Quick add on posters</strong><span>Show a + button on Stremio posters.</span></span>
+                        <input id="show-quick-add" class="switch" type="checkbox" role="switch">
+                    </label>
+                    <label class="row">
+                        <span><strong>Bypass popup when deleting and adding shows</strong><span>New titles go to the last folder used.</span></span>
+                        <input id="bypass-show-popups" class="switch" type="checkbox" role="switch">
+                    </label>
+                </div>
+            </section>
+
+            <section id="section-locks" role="tabpanel" aria-labelledby="tab-locks" data-section-id="locks" hidden>
+                <h1>Locks</h1>
+                <div class="card">
+                    <h2>Master PIN: <span id="master-type-label"></span></h2>
+                    <p>Set the master PIN used for all locked folders.</p>
+                    <form id="master-form" hidden>
+                        <div class="fields">
+                            <label class="field">
+                                <span>Type</span>
+                                <select id="master-type-select" class="text-input">
+                                    <option value="pin4">4 digit PIN</option>
+                                    <option value="pin6">6 digit PIN</option>
+                                    <option value="password">Password</option>
+                                </select>
+                            </label>
+                            <label id="current-master-field" class="field">
+                                <span id="current-master-label">Current PIN</span>
+                                <input id="current-master-secret" class="text-input" type="password" autocomplete="off">
+                            </label>
+                            <label class="field">
+                                <span id="new-master-label">New PIN</span>
+                                <input id="new-master-secret" class="text-input" type="password" autocomplete="off">
+                            </label>
+                            <label class="field">
+                                <span id="confirm-master-label">Confirm PIN</span>
+                                <input id="confirm-master-secret" class="text-input" type="password" autocomplete="off">
+                            </label>
                         </div>
                         <div class="button-row">
-                            <button id="export-button" type="button">Export Everything</button>
+                            <button id="save-master-button" class="button primary" type="submit">Save</button>
+                            <button id="cancel-master-button" class="button" type="button">Cancel</button>
                         </div>
-                        <div class="note">If unchecked and locked folders are present, those locked folders are skipped from the backup. If checked, enter the master PIN or password first and the backup exports them without locks.</div>
+                    </form>
+                    <div id="master-actions" class="button-row">
+                        <button id="edit-master-button" class="button primary" type="button">Set master PIN</button>
+                        <button id="clear-master-button" class="button danger" type="button">Remove master PIN</button>
                     </div>
-                    <div class="backup-divider" aria-hidden="true"></div>
-                    <div class="backup-pane">
-                        <p>Importing replaces your current folders, links, and settings with the contents of the selected backup file.</p>
-                        <input id="import-file" class="file-input" type="file" accept=".json,application/json">
+                    <p id="encryption-note" class="hint"></p>
+                </div>
+                <div class="card rows">
+                    <label class="row">
+                        <span><strong>Skip new lock and use master lock when making new locks</strong></span>
+                        <input id="use-master-for-new-locks" class="switch" type="checkbox" role="switch">
+                    </label>
+                    <label class="row">
+                        <span><strong>Allow deletion of locked folders without pin</strong><span>Needs the master PIN to change.</span></span>
+                        <input id="allow-delete-locked" class="switch" type="checkbox" role="switch">
+                    </label>
+                    <div class="row">
+                        <div><strong>Remove every lock</strong><span>Unlocks all folders. A backup is made first.</span></div>
+                        <button id="remove-all-locks-button" class="button danger" type="button">Remove all locks</button>
+                    </div>
+                </div>
+            </section>
+
+            <section id="section-trakt" role="tabpanel" aria-labelledby="tab-trakt" data-section-id="trakt" hidden>
+                <h1>Trakt Scrobbling+</h1>
+                <div class="card">
+                    <h2>Watched marks from Trakt</h2>
+                    <p>Shows your Trakt history as watched marks in your folders.</p>
+                    <div id="trakt-setup">
+                        <ol class="trakt-steps">
+                            <li>Open <a href="https://trakt.tv/oauth/applications" target="_blank" rel="noopener noreferrer">your Trakt apps</a> and create an app with this redirect URI: <code>urn:ietf:wg:oauth:2.0:oob</code></li>
+                            <li>Paste the Client ID here.</li>
+                        </ol>
+                        <label class="field">
+                            <span>Client ID</span>
+                            <input id="trakt-client-id" class="text-input" type="text" autocomplete="off" spellcheck="false">
+                        </label>
                         <div class="button-row">
-                            <button id="import-button" type="button">Import Everything</button>
+                            <button id="trakt-connect-button" class="button primary" type="button">Connect Trakt</button>
                         </div>
-                        <div class="note">Open Stremio Web after import if you want to confirm the restored folders immediately.</div>
+                        <div id="trakt-code" class="trakt-code" hidden>
+                            <span>Open <a id="trakt-link" target="_blank" rel="noopener noreferrer"></a> and enter</span>
+                            <strong id="trakt-user-code"></strong>
+                        </div>
+                    </div>
+                    <div id="trakt-connected" hidden>
+                        <div id="trakt-state"></div>
+                        <div class="button-row">
+                            <button id="trakt-sync-button" class="button primary" type="button">Update now</button>
+                            <button id="trakt-disconnect-button" class="button danger" type="button">Disconnect</button>
+                        </div>
+                    </div>
+                    <p class="hint">Your Trakt history is only read, never changed. The sign in is not included in exports or backups.</p>
+                </div>
+                <div class="card">
+                    <h2>Trakt Scrobbling</h2>
+                    <p>Turn this on in <a href="https://web.stremio.com/#/settings/integrations" target="_blank" rel="noopener noreferrer">Stremio's integrations settings</a>. The light in the folder panel turns green when connected.</p>
+                </div>
+            </section>
+
+            <section id="section-backups" role="tabpanel" aria-labelledby="tab-backups" data-section-id="backups" hidden>
+                <h1>Backups</h1>
+                <div class="card">
+                    <h2>Automatic backups</h2>
+                    <p>Saved once a day and before big changes. Keeps the last 10. Removing the extension deletes them.</p>
+                    <div id="auto-backup-list" class="auto-backup-list"></div>
+                    <div class="button-row">
+                        <button id="backup-now-button" class="button primary" type="button">Back up now</button>
                     </div>
                 </div>
-            </div>
-        </section>
-
-        <section class="panel" data-section-id="folder-views">
-            <h2>
-                <button class="section-toggle" type="button" aria-expanded="true" aria-controls="section-body-folder-views">
-                    <span class="section-toggle-label">Folder Views</span>
-                    <span class="section-toggle-icon" aria-hidden="true">-</span>
-                </button>
-            </h2>
-            <div id="section-body-folder-views" class="section-body">
-                <p>Choose where Chimera Folders appears and how it should look inside Stremio Web.</p>
-                <div class="mode-grid">
-                    <label class="mode-card">
-                        <input type="radio" name="layout-mode" value="sidebar-left">
-                        <strong>Sidebar Left</strong>
-                        <span>Default view. Keeps the folder panel fixed on the left side.</span>
+                <div class="card">
+                    <h2>Save to a file</h2>
+                    <p>Download a full backup file with folders, saved links, and current settings.</p>
+                    <label class="row">
+                        <span><strong>Include locked folders without their locks</strong><span>Needs the master PIN. If unchecked, locked folders are skipped.</span></span>
+                        <input id="export-remove-locks" class="switch" type="checkbox" role="switch">
                     </label>
-                    <label class="mode-card">
-                        <input type="radio" name="layout-mode" value="sidebar-right">
-                        <strong>Sidebar Right</strong>
-                        <span>Moves the folder panel to the right side while keeping the same workflow.</span>
-                    </label>
-                    <label class="mode-card">
-                        <input type="radio" name="layout-mode" value="folder-view">
-                        <strong>Folder View</strong>
-                        <span>Shows a draggable explorer-style window with the repo name, logo, and tree-style folder layout.</span>
-                    </label>
-                    <label class="mode-card">
-                        <input type="radio" name="layout-mode" value="compact-folder-view">
-                        <strong>Compact Folder View</strong>
-                        <span>Uses the same draggable explorer window with a denser, zoomed-out folder view.</span>
-                    </label>
-                </div>
-
-                <div class="toggle-row">
-                    <input id="autohide-fullscreen" type="checkbox">
-                    <label for="autohide-fullscreen">Auto hide while fullscreen playback is active</label>
-                </div>
-                <div class="explain-note">&gt; Hides the active folder panel only while Stremio is in browser fullscreen. It returns when fullscreen ends or after a refresh.</div>
-
-                <div class="button-row">
-                    <button id="save-settings-button" type="button">Save View Settings</button>
-                </div>
-            </div>
-        </section>
-
-        <section class="panel section-block" data-section-id="master-pin">
-            <h2>
-                <button class="section-toggle" type="button" aria-expanded="true" aria-controls="section-body-master-pin">
-                    <span class="section-toggle-label">Master Pin</span>
-                    <span class="section-toggle-icon" aria-hidden="true">-</span>
-                </button>
-            </h2>
-            <div id="section-body-master-pin" class="section-body">
-                <p>Set the master override used for locked folders and control how master-based lock behavior works.</p>
-                <div class="summary">
-                    <div class="metric">
-                        <span>Master Type</span>
-                        <strong id="master-type-label">Not Set</strong>
-                    </div>
-                    <div class="metric">
-                        <span>Delete Override</span>
-                        <strong id="delete-override-label">Off</strong>
+                    <div class="button-row">
+                        <button id="export-button" class="button primary" type="button">Download file</button>
                     </div>
                 </div>
-
-                <div class="security-grid">
-                    <label class="field-card">
-                        <span>Master Type</span>
-                        <select id="master-type-select" class="select-input">
-                            <option value="pin4">4 Digit PIN</option>
-                            <option value="pin6">6 Digit PIN</option>
-                            <option value="password">Password</option>
-                        </select>
-                    </label>
-                    <label class="field-card">
-                        <span id="current-master-label">Current PIN</span>
-                        <input id="current-master-secret" class="text-input" type="password" maxlength="32" autocomplete="off">
-                    </label>
-                    <label class="field-card">
-                        <span id="new-master-label">New PIN</span>
-                        <input id="new-master-secret" class="text-input" type="password" maxlength="32" autocomplete="off">
-                    </label>
-                    <label class="field-card">
-                        <span id="confirm-master-label">Confirm PIN</span>
-                        <input id="confirm-master-secret" class="text-input" type="password" maxlength="32" autocomplete="off">
-                    </label>
+                <div class="card">
+                    <h2>Load from a file</h2>
+                    <p>Importing replaces your current folders, links, and settings. A backup is made first.</p>
+                    <input id="import-file" class="file-input" type="file" accept=".json,application/json" aria-label="Backup file">
+                    <div id="import-confirm" hidden>
+                        <p id="import-summary" class="hint"></p>
+                        <div class="button-row">
+                            <button id="import-button" class="button primary" type="button">Replace my folders</button>
+                            <button id="import-cancel-button" class="button" type="button">Cancel</button>
+                        </div>
+                    </div>
                 </div>
+            </section>
+        </main>
+    </div>
 
-                <div class="toggle-row">
-                    <input id="allow-delete-locked" type="checkbox">
-                    <label for="allow-delete-locked">Allow deletion of locked folders without pin</label>
-                </div>
-                <div class="toggle-row">
-                    <input id="use-master-for-new-locks" type="checkbox">
-                    <label for="use-master-for-new-locks">Skip new lock and use master lock when making new locks</label>
-                </div>
-                <div class="toggle-row">
-                    <input id="bypass-show-popups" type="checkbox">
-                    <label for="bypass-show-popups">Bypass popup when deleting and adding shows</label>
-                </div>
-                <div class="explain-note">Locked folders can always be opened with their folder PIN or password, or the master lock. Master-based folder locks follow the current master PIN.</div>
+    <div id="status" class="status" role="status" aria-live="polite"></div>
 
-                <div class="button-row">
-                    <button id="save-master-button" type="button">Save Master Pin</button>
-                    <button id="remove-all-locks-button" class="secondary-button" type="button">Remove All Locks</button>
-                    <button id="clear-master-button" class="secondary-button" type="button">Remove Master Pin</button>
-                </div>
-            </div>
-        </section>
-
-        <section id="status" class="status">Settings ready.</section>
-
-        <div class="footer">Version 4.1.0</div>
-    </main>
-
+    <script src="shared.js"></script>
     <script src="settings.js"></script>
 </body>
 </html>

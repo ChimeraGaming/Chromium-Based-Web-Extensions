@@ -4,6 +4,46 @@ All notable changes to this project are documented here.
 
 ---
 
+## 5.x.x - New UI and Trakt
+<details>
+<summary>View 5.x.x updates</summary>
+
+### 5.0.0 - UI Redesign and Feature Expansion
+<details>
+<summary>View changes</summary>
+
+#### Added
+- `+` button on Stremio posters for quick adding.
+- `Import` from your Stremio library.
+- `Random` pick for something to watch.
+- Profile tabs.
+- Compact Folder View layout.
+- Covers, progress bars, and season and episode counts on saved titles.
+- Sorting for saved titles.
+- `Undo` after removing a title.
+- Folder colors and icons.
+- Encryption for locked folders.
+- Automatic backups with restore.
+- Trakt Scrobbling+ status light and watched marks.
+- Update popup for new GitHub releases.
+
+#### Changed
+- New look for the side panel, folder window, dialogs, and settings page.
+- Launcher can be dragged, and it keeps its position along with the folder window.
+- GitHub and Discord links are now on the settings page.
+- Faster with large libraries.
+
+#### Fixed
+- Add button and title detection on Stremio Web 6.
+- Drag and drop in Edit mode.
+- Setting that allows deleting locked folders without a PIN.
+
+</details>
+
+</details>
+
+---
+
 ## 4.x.x - Settings and Expansion
 <details>
 <summary>View 4.x.x updates</summary>
@@ -22,11 +62,7 @@ All notable changes to this project are documented here.
 - Added fullscreen auto hide as a toggle in settings
 - Added refined sidebar controls with Home, GitHub, Discord, Settings, Pin, Add, Edit, and Close actions
 - Added a statistics panel in settings for shows watched, movies watched, and total watch time
-<<<<<<< HEAD
 - Added folder locking with per folder PINs or passwords
-=======
-- Added folder locking with per folder codes or passwords
->>>>>>> a2798922224a8a047aa19ff56f34b734fe1587ce
 - Added master override support with 4 digit code, 6 digit code, or password options
 - Added a master setting that can allow deletion of locked folders without entering the folder credential
 - Restored and fixed the extension icon in Folder View branding
@@ -269,6 +305,7 @@ All notable changes to this project are documented here.
 ---
 
 # Notes
+- 5.x.x focuses on the new UI and Trakt
 - 4.x.x focuses on settings and feature expansion
 - 3.x.x focuses on open source and structure
 - 2.x.x focuses on UI and functionality

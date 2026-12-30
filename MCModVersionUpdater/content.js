@@ -1,6 +1,8 @@
 (() => {
   if (document.getElementById("muc-root")) return;
 
+  const EXTENSION_VERSION = chrome.runtime.getManifest().version;
+
   function el(tag, props = {}, html = "") {
     const node = document.createElement(tag);
     Object.assign(node, props);
@@ -81,6 +83,7 @@
     preferAdditionalSources: false,
     additionalSourceUrls: [],
     minecraftVersionDatabase: [
+      "26.4.1","26.4","26.3","26.2","26.1.2",
       "26.1.1",
       "26.1",
       "1.21.11","1.21.10","1.21.9","1.21.8","1.21.7","1.21.6","1.21.5","1.21.4","1.21.3","1.21.2","1.21.1","1.21",
@@ -266,6 +269,8 @@
   function rowIsOnTargetVersion(row, targetVersion) {
     const target = normalizeVersionForCompare(targetVersion);
     if (!target) return true;
+    if (row?.exact) return row.onTarget === true;
+    if (typeof row?.worksOnTarget === "boolean") return row.worksOnTarget;
 
     const installed = normalizeVersionForCompare(row?.installedVersion);
     if (installed && installed === target) return true;
@@ -299,6 +304,32 @@
     }
 
     return false;
+  }
+
+  function describeFit(row, target, isMatch) {
+    if (row.sourceType !== "jar" || !target) return { state: isMatch ? "ok" : "bad", text: "" };
+    if (row.addedDependency) return { state: "bad", text: "Not installed yet" };
+    const made = row.madeFor?.length ? (row.madeFor.length > 2 ? `${row.madeFor[0]} to ${row.madeFor[row.madeFor.length - 1]}` : row.madeFor.join(", ")) : "";
+    if (isMatch && row.unconfirmed) return { state: "maybe", text: `Listed for ${made}, but the file says it runs on ${target}` };
+    if (isMatch) return { state: "ok", text: row.inferredFor ? `Looks like ${row.inferredFor}, from its version number` : `Runs on ${target}` };
+    if (row.declaresTarget && made) return { state: "maybe", text: `Made for ${made}. May run on ${target}, but that is not confirmed` };
+    if (made) return { state: "bad", text: `Made for ${made}` };
+    if (row.declaredFor) return { state: "bad", text: `The file says it needs Minecraft ${row.declaredFor}` };
+    if (row.inferredFor) return { state: "bad", text: `Looks like ${row.inferredFor}, from its version number` };
+    return { state: "maybe", text: "The file does not say which Minecraft version it needs" };
+  }
+
+  function describeName(row) {
+    const plain = (text) => String(text || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    const file = plain(row.path ? row.path.split("/").pop() : "");
+    if (!row.modName || row.addedDependency) return "";
+    const lines = [];
+    const words = String(row.modName).split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2);
+    if (!file.includes(plain(row.modName)) && !words.some((word) => file.includes(plain(word)))) lines.push(`This is ${row.modName} ${row.modVersion || ""}`.trim());
+    const listed = plain(row.match);
+    if (row.exact && listed && !listed.includes(plain(row.modName)) && !plain(row.modName).includes(listed)
+      && !words.some((word) => listed.includes(plain(word)))) lines.push(`Now called ${row.match}`);
+    return lines.join(". ");
   }
 
   function filterResultsByExistingMods(primaryScan, existingScan, targetVersion) {
@@ -535,6 +566,52 @@
     const classes = ["muc-theme-light", "muc-theme-dark", "muc-theme-github-dark", "muc-theme-snes-rainbow"];
     node.classList.remove(...classes);
     node.classList.add(`muc-theme-${normalizeTheme(theme)}`);
+    const toggle = node.querySelector("#muc-theme-toggle");
+    if (toggle) {
+      const dark = normalizeTheme(theme) !== "light";
+      toggle.setAttribute("aria-checked", String(dark));
+      toggle.title = dark ? "Switch to light mode" : "Switch to dark mode";
+    }
+  }
+
+  async function toggleTheme(overlay) {
+    const current = normalizeTheme((await getSettings()).theme);
+    const { lastDarkTheme } = await chrome.storage.local.get("lastDarkTheme");
+    const saved = normalizeTheme(lastDarkTheme);
+    const next = current !== "light" ? "light" : saved === "light" ? "dark" : saved;
+    if (current !== "light") await chrome.storage.local.set({ lastDarkTheme: current });
+    overlay.classList.add("muc-theme-fading");
+    setThemeClass(overlay, next);
+    clearTimeout(toggleTheme.timer);
+    toggleTheme.timer = setTimeout(() => overlay.classList.remove("muc-theme-fading"), 450);
+    await setSettings({ theme: next });
+  }
+
+  async function showUpdatePopup(update) {
+    if (document.getElementById("muc-update-popup")) return;
+    const popup = document.createElement("div");
+    popup.id = "muc-update-popup";
+    popup.setAttribute("role", "status");
+    popup.innerHTML = `
+      <div class="muc-update-title">Update available</div>
+      <div class="muc-update-text">Mod Update Checker <strong>v${escapeHtml(update.version)}</strong> is out. You have v${escapeHtml(update.current)}.</div>
+      <div class="muc-update-text">Download it, replace the files in your extension folder, then reload the extension.</div>
+      <div class="muc-update-actions">
+        <a class="muc-update-get" href="${escapeHtml(update.url)}" target="_blank" rel="noopener noreferrer">Get update</a>
+        <button type="button" data-action="later">Remind me tomorrow</button>
+        <button type="button" data-action="skip">Skip this version</button>
+      </div>`;
+    setThemeClass(popup, (await getSettings()).theme);
+    const later = { updateLaterUntil: Date.now() + 1000 * 60 * 60 * 24 };
+    const close = (values) => {
+      chrome.storage.local.set(values);
+      popup.classList.add("muc-update-leaving");
+      setTimeout(() => popup.remove(), 250);
+    };
+    popup.querySelector(".muc-update-get").addEventListener("click", () => close(later));
+    popup.querySelector("[data-action=later]").addEventListener("click", () => close(later));
+    popup.querySelector("[data-action=skip]").addEventListener("click", () => close({ updateSkipped: update.version }));
+    document.body.appendChild(popup);
   }
 
   function openRoadmap() {
@@ -1013,7 +1090,7 @@
     const lines = [
       '<?xml version="1.0" encoding="utf-8"?>',
       '<metalink xmlns="urn:ietf:params:xml:ns:metalink" version="4.0">',
-      "  <generator>Mod Update Checker v2.1</generator>",
+      `  <generator>Mod Update Checker v${escapeXml(EXTENSION_VERSION)}</generator>`,
       `  <published>${new Date().toISOString()}</published>`
     ];
     for (const entry of entries) {
@@ -1023,6 +1100,449 @@
     }
     lines.push("</metalink>");
     return lines.join("\n");
+  }
+
+  function compareMinecraftVersions(a, b) {
+    const left = String(a).split(".").map(Number);
+    const right = String(b).split(".").map(Number);
+    for (let i = 0; i < Math.max(left.length, right.length); i++) {
+      const diff = (left[i] || 0) - (right[i] || 0);
+      if (diff) return diff;
+    }
+    return 0;
+  }
+
+  function planFolderBuild(scanResult, target) {
+    const sameVersion = normalizeLegacyVersion(scanResult.detectedGameVersion) === target;
+    const plan = { download: [], keep: [], leftOut: [] };
+    for (const row of (scanResult.results || []).filter((item) => item.sourceType === "jar")) {
+      const site = row.projectUrl ? ` ${row.projectUrl}` : "";
+      if (row.exact && row.updateAvailable) plan.download.push(row);
+      else if (row.exact && row.onTarget) plan.keep.push({ row, note: row.customBuild ? "customized copy, not replaced" : row.manualOnly ? `newer file must be downloaded by hand:${site}` : "already the newest" });
+      else if (sameVersion && row.exact && row.path) plan.keep.push({ row, note: `listed for ${(row.madeFor || []).join(", ") || "another version"}, but you already use it on ${target}, so it was kept` });
+      else if ((sameVersion || row.worksOnTarget) && row.path) plan.keep.push({ row, note: `not found on Modrinth, so your file was kept${sameVersion ? "" : `. It says it works on ${target}`}${row.homepage ? `. Look for updates at ${row.homepage}` : ""}` });
+      else if (row.addedDependency) plan.leftOut.push({ row, note: `required by ${row.requiredBy}, but it has no ${target} build` });
+      else if (row.manualOnly) plan.leftOut.push({ row, note: `must be downloaded by hand:${site}` });
+      else if (row.exact) plan.leftOut.push({ row, note: `${row.prereleaseOnly ? `only ${row.prereleaseOnly} builds exist for ${target}` : `no ${target} build${row.onNeoforge ? " for Forge, but there is one for NeoForge" : ""}`}${site ? `,${site}` : ""}` });
+      else plan.leftOut.push({ row, note: row.url ? `not an exact match, possible download: ${row.url}` : `not found on Modrinth${row.homepage ? `. Look for a ${target} version at ${row.homepage}` : ""}` });
+    }
+    return plan;
+  }
+
+  async function downloadVerified(file) {
+    let bytes;
+    if (file.url.startsWith("https://github.com/")) {
+      const data = await askBackground({ type: "FETCH_GITHUB_FILE", url: file.url });
+      if (!data) throw new Error(`download failed: ${file.url}`);
+      bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+    } else {
+      const response = await fetch(file.url);
+      if (!response.ok) throw new Error(`download failed with ${response.status}: ${file.url}`);
+      bytes = new Uint8Array(await response.arrayBuffer());
+    }
+    if (file.sha512 && await JarTools.sha512Hex(bytes) !== file.sha512) throw new Error(`the file did not match its checksum: ${file.url}`);
+    if (!file.sha512 && file.sha1) {
+      const digest = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
+      const hex = Array.from(digest, (value) => value.toString(16).padStart(2, "0")).join("");
+      if (hex !== file.sha1.toLowerCase()) throw new Error(`the file did not match its checksum: ${file.url}`);
+    }
+    return bytes;
+  }
+
+  function askBackground(message) {
+    return new Promise((resolve) => {
+      chrome.runtime.sendMessage(message, (response) => resolve(chrome.runtime.lastError || !response?.ok ? null : response.result));
+    });
+  }
+
+  async function resolveConflicts(set, loader, target, onProgress) {
+    const options = await getSettings();
+    const givenUp = new Set();
+    const builds = new Map();
+    const inspected = new Map();
+    const problemsIn = (jars) => JarTools.findProblems(jars, target);
+    const keyOf = (problem) => `${problem.type}|${problem.modId}|${problem.needs}`;
+
+    const inspect = async (file) => {
+      if (!inspected.has(file.url)) {
+        const bytes = await downloadVerified(file);
+        inspected.set(file.url, { bytes, ...await JarTools.readMods(bytes, loader) });
+      }
+      return inspected.get(file.url);
+    };
+
+    const addMissing = async (problem) => {
+      const row = await askBackground({ type: "FIND_MOD_BY_ID", modId: problem.needs, modName: "", allowPrerelease: true, loader, target, options });
+      if (!row?.url) return false;
+      const file = { url: row.url, filename: row.recommendedFileName, sha512: row.recommendedSha512 };
+      const jar = await inspect(file);
+      const fits = [...jar.mods, ...jar.inside].some((mod) => (mod.id === problem.needs || mod.provides.includes(problem.needs))
+        && JarTools.matchesRange(mod.version, problem.relation) !== false);
+      if (!fits || set.some((item) => item.key === file.filename)) return false;
+      set.push({ ...jar, key: file.filename, row: { ...row, mod: row.match, addedDependency: true, requiredBy: problem.mod }, state: "added" });
+      const clashes = row.recommendedType !== "release"
+        && problemsIn(set).some((other) => other.type === "version" && [other.key, other.otherKey].includes(file.filename));
+      if (clashes) set.pop();
+      return !clashes;
+    };
+
+    const findSwaps = async (current, problem, goal, locked, search) => {
+      if (search.steps-- <= 0) return null;
+      const sides = [...new Set([problem.otherKey, problem.key])].map((key) => current.find((item) => item.key === key))
+        .filter((item) => item?.row?.provider === "modrinth" && item.row.exact && !(item.row.customBuild && item.state === "kept") && !locked.has(item.row.projectId));
+      const lists = [];
+      for (const item of sides) {
+        const id = item.row.projectId;
+        if (!builds.has(id)) builds.set(id, await askBackground({ type: "LIST_BUILDS", projectId: id, loader, target, options }) || []);
+        lists.push({ item, files: builds.get(id).filter((file) => file.filename !== item.key).slice(0, 6) });
+      }
+      const followUps = [];
+      for (let i = 0; i < 6; i++) {
+        for (const { item, files } of lists) {
+          if (!files[i]) continue;
+          const jar = await inspect(files[i]).catch(() => null);
+          if (!jar) continue;
+          const mentions = jar.mods.some((mod) => mod.relations.some((relation) => relation.id === problem.needs));
+          if (item.key === problem.key && !mentions) continue;
+          const swapped = { ...jar, key: files[i].filename, row: item.row, state: "swapped", reason: item.reason || problem };
+          const next = current.map((other) => (other === item ? swapped : other));
+          const left = problemsIn(next);
+          if (left.length < goal) return next;
+          if (!left.some((other) => keyOf(other) === keyOf(problem))) followUps.push({ next, left, id: item.row.projectId });
+        }
+      }
+      followUps.sort((a, b) => a.left.length - b.left.length);
+      for (const { next, left, id } of followUps.slice(0, 3)) {
+        const upset = left.find((other) => !search.known.has(keyOf(other)) && other.type !== "missing");
+        const solved = upset && await findSwaps(next, upset, goal, new Set([...locked, id]), search);
+        if (solved) return solved;
+      }
+      return null;
+    };
+
+    const swapVersion = async (problem) => {
+      const known = problemsIn(set);
+      const solved = await findSwaps(set, problem, known.length, new Set(), { steps: 40, known: new Set(known.map(keyOf)) });
+      if (solved) set.splice(0, set.length, ...solved);
+      return !!solved;
+    };
+
+    for (let round = 0; round < 60; round++) {
+      const problem = problemsIn(set).find((item) => !givenUp.has(keyOf(item)));
+      if (!problem) break;
+      onProgress(problem.type === "missing" ? `Finding ${problem.needs}` : `Fixing ${problem.mod}`);
+      const fixed = await (problem.type === "missing" ? addMissing(problem) : swapVersion(problem)).catch(() => false);
+      if (!fixed) givenUp.add(keyOf(problem));
+    }
+  }
+
+  async function dropUnusable(set, loader, target, localFiles, sameVersion) {
+    const dropped = [];
+    for (;;) {
+      const problem = JarTools.findProblems(set, target).find((item) => item.relation.kind === "requires" && item.type !== "game"
+        && !(sameVersion && set.find((other) => other.key === item.key).state === "kept"));
+      if (!problem) return dropped;
+      const index = set.findIndex((item) => item.key === problem.key);
+      const { row, state } = set[index];
+      const reason = describeProblem(problem, target);
+      if (row.path && row.onTarget && state !== "kept") {
+        const bytes = await localFiles.get(row.path)();
+        const jar = await JarTools.readMods(bytes, loader).catch(() => ({ mods: [], inside: [] }));
+        set[index] = { ...jar, key: row.path.split("/").pop(), bytes, row, state: "kept", note: `your version was kept, because the new ${reason}` };
+      } else {
+        set.splice(index, 1);
+        dropped.push({ row, note: `${reason}${row.projectUrl ? `, ${row.projectUrl}` : ""}` });
+      }
+    }
+  }
+
+  function describeProblem(problem, target) {
+    if (problem.type === "missing") return `${problem.mod} needs "${problem.needs}" (${problem.range}), which was not found`;
+    if (problem.type === "game") return `${problem.mod} says it needs Minecraft ${problem.range}, although it is listed for ${target}`;
+    const verb = problem.relation.kind === "breaks" ? "does not work with" : "needs";
+    return `${problem.mod} ${verb} ${problem.otherName || problem.needs} ${problem.range}, and this set has ${problem.have}`;
+  }
+
+  function removeDuplicates(set) {
+    const removed = [];
+    for (const item of [...set]) {
+      const id = item.mods[0]?.id;
+      const twin = id && set.find((other) => other !== item && other.mods[0]?.id === id);
+      if (!twin || !set.includes(item)) continue;
+      const older = JarTools.compareVersions(item.mods[0].version, twin.mods[0].version) > 0 ? twin : item;
+      const newer = older === item ? twin : item;
+      set.splice(set.indexOf(older), 1);
+      removed.push({ row: older.row, note: `${older.key}: an older copy of ${newer.key}` });
+    }
+    return removed;
+  }
+
+  const RECIPE_VIEWERS = new Set(["jei", "emi", "roughlyenoughitems"]);
+
+  function removeUnusedLibraries(set, oldJars, target) {
+    const idsOf = (jar) => new Set([...jar.mods, ...jar.inside].flatMap((mod) => [mod.id, ...mod.provides]));
+    const mentions = (jar, ids, projectId, dependencies, kinds) => jar.mods.some((mod) => mod.relations.some((relation) => kinds.includes(relation.kind) && ids.has(relation.id)))
+      || (dependencies || []).some((dep) => dep.project_id && dep.project_id === projectId && dep.dependency_type !== "incompatible" && dep.dependency_type !== "embedded");
+    const removed = [];
+    const findOldUser = (row, ids) => oldJars.find((old) => old.row !== row && old.row.projectId !== row.projectId
+      && mentions(old, ids, row.projectId, [], ["requires"]));
+    const isUsed = (row, ids) => set.some((other) => other.row !== row && mentions(other, ids, row.projectId, other.row.dependencies, ["requires", "optional"]));
+    const explain = (row, oldUser) => `${row.mod}: only ${oldUser.row.match || oldUser.row.mod} needed it, and nothing in the new set does`;
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const item of [...set]) {
+        const ids = idsOf(item);
+        const { row } = item;
+        if (!row.library || !item.mods.length || RECIPE_VIEWERS.has(item.mods[0].id)) continue;
+        const oldUser = findOldUser(row, ids);
+        if (item.state !== "added" && !oldUser) continue;
+        if (isUsed(row, ids)) continue;
+        const without = set.filter((other) => other !== item);
+        if (JarTools.findProblems(without, target).length > JarTools.findProblems(set, target).length) continue;
+        set.splice(set.indexOf(item), 1);
+        if (item.state !== "added") removed.push({ row, note: explain(row, oldUser) });
+        changed = true;
+      }
+    }
+    for (const old of oldJars) {
+      if (!old.row.library || !old.mods.length || RECIPE_VIEWERS.has(old.mods[0].id)) continue;
+      if (removed.some((item) => item.row === old.row) || set.some((item) => item.row === old.row || item.row.projectId === old.row.projectId)) continue;
+      const oldUser = findOldUser(old.row, idsOf(old));
+      if (oldUser && !isUsed(old.row, idsOf(old))) removed.push({ row: old.row, note: explain(old.row, oldUser) });
+    }
+    return removed;
+  }
+
+  async function prepareUpdate(scanResult, target, onProgress) {
+    const loader = scanResult.detectedLoader;
+    const sameVersion = normalizeLegacyVersion(scanResult.detectedGameVersion) === target;
+    const plan = planFolderBuild(scanResult, target);
+    const set = [];
+    const failed = [];
+    const readJar = (bytes) => JarTools.readMods(bytes, loader).catch(() => ({ mods: [], inside: [] }));
+    const addToSet = async (key, bytes, row, state, note = "") => {
+      const jar = await readJar(bytes);
+      if (!set.some((item) => item.key === key)) set.push({ key, bytes, ...jar, row, state, note });
+    };
+
+    const queue = [...plan.download];
+    let done = 0;
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      for (let row = queue.shift(); row; row = queue.shift()) {
+        try {
+          const bytes = await downloadVerified({ url: row.url, sha512: row.recommendedSha512, sha1: row.recommendedSha1 });
+          await addToSet(row.recommendedFileName, bytes, row, row.addedDependency ? "added" : "updated");
+        } catch (error) {
+          failed.push({ row, note: error?.message || String(error) });
+        }
+        onProgress(`Downloading ${++done}/${plan.download.length}`);
+      }
+    }));
+    for (const { row, note } of plan.keep) {
+      await addToSet(row.path.split("/").pop(), await scanResult.localFiles.get(row.path)(), row, "kept", note);
+    }
+
+    onProgress("Checking requirements");
+    const oldJars = [];
+    for (const row of (scanResult.results || []).filter((item) => item.sourceType === "jar" && item.path)) {
+      oldJars.push({ row, ...await readJar(await scanResult.localFiles.get(row.path)()) });
+    }
+    const unneeded = removeDuplicates(set);
+    await resolveConflicts(set, loader, target, onProgress);
+    const dropped = await dropUnusable(set, loader, target, scanResult.localFiles, sameVersion);
+    unneeded.push(...removeUnusedLibraries(set, oldJars, target).filter(({ row }) => !dropped.some((item) => item.row === row)));
+
+    const remaining = JarTools.findProblems(set, target);
+    const problems = remaining.filter((problem) => problem.type !== "game");
+    const mislabeled = remaining.filter((problem) => problem.type === "game");
+    const has = (row) => set.some((item) => item.row === row || (row.projectId && item.row.projectId === row.projectId));
+    const leftOut = [];
+    for (const item of plan.leftOut.filter(({ row }) => !has(row) && !unneeded.some((other) => other.row === row))) {
+      const oldId = oldJars.find((old) => old.row === item.row)?.mods[0]?.id;
+      const host = oldId && set.find((other) => [...other.mods, ...other.inside].some((mod) => mod.id === oldId || mod.provides.includes(oldId)));
+      if (host) unneeded.push({ row: item.row, note: `${item.row.mod}: now built into ${host.key}` });
+      else if (!item.row.addedDependency || problems.length) leftOut.push(item);
+    }
+    const betaOnly = leftOut.some(({ row }) => row.prereleaseOnly);
+
+    const inState = (state) => set.filter((item) => item.state === state);
+    const section = (title, lines) => (lines.length ? [`${title} (${lines.length})`, ...lines.map((line) => `  - ${line}`), ""] : []);
+    const loaderVersion = JarTools.neededLoaderVersion(set, loader);
+    const channel = (row) => (row.recommendedType && row.recommendedType !== "release" ? ` (${row.recommendedType})` : "");
+    const report = [
+      `Mod Update Checker v${EXTENSION_VERSION}`,
+      `Minecraft ${target}, ${scanResult.loaderChanged ? "changed from Forge to " : ""}${loader}${loaderVersion ? ` ${loaderVersion} or newer` : ""}`,
+      "",
+      ...section("Problems that can stop the game from starting", problems.map((problem) => describeProblem(problem, target))),
+      ...section("Check these first if the game does not start", mislabeled.map((problem) => describeProblem(problem, target))),
+      ...section("Customized copies replaced by the official version", set.filter((item) => item.row.customBuild && item.state !== "kept").map((item) => `${item.row.mod} to ${item.key}`)),
+      ...section("Failed downloads", failed.map(({ row, note }) => `${row.mod}: ${note}`)),
+      ...section("Removed, missing or wrong requirements", dropped.map(({ note }) => note)),
+      ...section(`Removed, no version available${betaOnly ? ". To use beta or alpha builds, turn them on in Settings and scan again" : ""}`, leftOut.map(({ row, note }) => `${row.mod}: ${note}`)),
+      ...section("Alternatives, not installed", (scanResult.results || []).filter((row) => row.alternatives?.length)
+        .map((row) => `${row.mod}: ${row.alternatives.map((item) => `${item.title} (${describePopularity(item)}) ${item.url}`).join(" | ")}`)),
+      ...section("Removed, no longer needed", unneeded.map(({ note }) => note)),
+      ...section("Added, required by other mods", inState("added").map((item) => `${item.key}${channel(item.row)}, required by ${item.row.requiredBy}`)),
+      ...section("Different version used so the mods work together", inState("swapped").map((item) => `${item.row.mod} to ${item.key}, because ${describeProblem(item.reason, target)}`)),
+      ...section("Updated", inState("updated").map((item) => `${item.row.mod} to ${item.key}${item.row.builtFor ? ` (listed for ${item.row.builtFor}, but the file says it runs on ${target})` : ""}`)),
+      ...section("Kept", inState("kept").map((item) => `${item.key}: ${item.note}`))
+    ].join("\r\n");
+
+    return {
+      set,
+      report: new TextEncoder().encode(report),
+      updated: inState("updated").length + inState("swapped").length,
+      added: inState("added").length,
+      kept: inState("kept").length,
+      unneeded: unneeded.length,
+      leftOut: leftOut.length + dropped.length,
+      onNeoforge: leftOut.filter(({ row }) => row.onNeoforge).length,
+      failed: failed.length,
+      problems: problems.length
+    };
+  }
+
+  function describePopularity(item) {
+    const short = (count) => new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(count);
+    return `${short(item.downloads)} downloads, ${short(item.follows)} followers`;
+  }
+
+  function describeResult(result) {
+    return [
+      `${result.updated} updated`,
+      `${result.added} added`,
+      `${result.kept} kept`,
+      `${result.unneeded + result.leftOut} removed`,
+      result.failed ? `${result.failed} failed` : "",
+      result.problems ? `${result.problems} to check` : ""
+    ].filter(Boolean).join(", ");
+  }
+
+  async function runZipBuild(scanResult, target, button) {
+    const idleText = button.textContent;
+    button.disabled = true;
+    try {
+      const result = await prepareUpdate(scanResult, target, (text) => { button.textContent = text; });
+      const files = result.set.map((item) => ({ fileName: item.key, data: item.bytes }));
+      files.push({ fileName: "update-report.txt", data: result.report });
+      const baseName = sanitizeFilename(String(scanResult.fileName || "mods").replace(/\.zip$/i, ""), "mods");
+      downloadBinary(`${baseName}-${target}-updated.zip`, writeStoredZip(files), "application/zip");
+      button.textContent = `Saved: ${describeResult(result)}`;
+      button.title = "This ZIP is the full new set. Empty your mods folder before you unpack it.";
+    } catch (error) {
+      button.textContent = idleText;
+      alert("Could not build the updated mods: " + (error?.message || String(error)));
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function writeAndVerify(folder, name, bytes) {
+    const handle = await folder.getFileHandle(name, { create: true });
+    const stream = await handle.createWritable();
+    await stream.write(bytes);
+    await stream.close();
+    const saved = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+    if (await JarTools.sha512Hex(saved) !== await JarTools.sha512Hex(bytes)) throw new Error(`${name} was not saved correctly`);
+  }
+
+  async function openScannedFolder(picked, scanResult) {
+    let folder = picked;
+    if (!/^mods$/i.test(picked.name)) {
+      folder = await picked.getDirectoryHandle("mods").catch(() => picked);
+    }
+    const found = new Map();
+    for await (const [name, handle] of folder.entries()) {
+      if (handle.kind === "file" && /\.jar$/i.test(name)) found.set(name, handle);
+    }
+    const expected = new Map([...scanResult.localHashes].map(([path, hash]) => [path.split("/").pop(), hash]));
+    if (found.size !== expected.size || [...found.keys()].some((name) => !expected.has(name))) {
+      throw new Error("This folder does not hold the same mods as the scan. Pick the mods folder you scanned, or scan it again.");
+    }
+    const oldFiles = [];
+    for (const [name, handle] of found) {
+      const data = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+      if (await JarTools.sha512Hex(data) !== expected.get(name)) throw new Error(`${name} changed after the scan. Scan the folder again.`);
+      oldFiles.push({ fileName: name, data });
+    }
+    return { folder, oldFiles };
+  }
+
+  async function applyToFolder(folder, oldFiles, result, scanResult, onProgress) {
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
+    const backupName = `mods-backup-${sanitizeFilename(scanResult.detectedGameVersion, "old")}-${stamp}.zip`;
+    onProgress("Saving backup");
+    await writeAndVerify(folder, backupName, writeStoredZip(oldFiles));
+
+    const oldByName = new Map(oldFiles.map((file) => [file.fileName.toLowerCase(), file]));
+    const wanted = new Set(result.set.map((item) => item.key.toLowerCase()));
+    const touched = [];
+    try {
+      for (const [index, item] of result.set.entries()) {
+        if (item.state === "kept") continue;
+        onProgress(`Installing ${index + 1}/${result.set.length}`);
+        touched.push(item.key);
+        await writeAndVerify(folder, item.key, item.bytes);
+      }
+      for (const { fileName } of oldFiles) {
+        if (wanted.has(fileName.toLowerCase())) continue;
+        touched.push(fileName);
+        await folder.removeEntry(fileName);
+      }
+    } catch (error) {
+      onProgress("Putting your old mods back");
+      for (const name of touched) {
+        const old = oldByName.get(name.toLowerCase());
+        if (old) await writeAndVerify(folder, old.fileName, old.data);
+        else await folder.removeEntry(name).catch(() => {});
+      }
+      throw new Error(`${error?.message || error}. Your old mods were put back.`);
+    }
+    await writeAndVerify(folder, "update-report.txt", result.report);
+    return backupName;
+  }
+
+  async function runFolderUpdate(scanResult, target, button) {
+    const idleText = button.textContent;
+    let picked;
+    try {
+      picked = await window.showDirectoryPicker({ id: "muc-mods", mode: "readwrite" });
+    } catch (error) {
+      if (error?.name !== "AbortError") alert("Could not open the folder: " + (error?.message || String(error)));
+      else button.title = "No folder was picked. Browsers block folders inside AppData, such as .minecraft. Use Save as ZIP for those.";
+      return;
+    }
+    button.disabled = true;
+    try {
+      button.textContent = "Checking folder";
+      const { folder, oldFiles } = await openScannedFolder(picked, scanResult);
+      const result = await prepareUpdate(scanResult, target, (text) => { button.textContent = text; });
+      if (result.failed) throw new Error(`${result.failed} downloads failed, so nothing was changed. Try again in a minute.`);
+      const agreed = confirm([
+        `Update "${folder.name}" to Minecraft ${target}?\n`,
+        `${result.updated} updated`,
+        `${result.added} new required mods added`,
+        `${result.kept} kept`,
+        `${result.unneeded} removed because nothing needs them anymore`,
+        `${result.leftOut} removed because they have no version that works`,
+        result.onNeoforge ? `${result.onNeoforge} of those do have a NeoForge build. Cancel and press Use NeoForge to keep them.` : "",
+        scanResult.loaderChanged ? "This set is for NeoForge, so install NeoForge in your launcher too." : "",
+        result.problems ? `${result.problems} possible problems, listed in the report` : "",
+        "\nYour current mods are saved to a backup ZIP in the same folder first. Close Minecraft before you continue, and back up your worlds yourself."
+      ].filter((line) => line !== "").join("\n"));
+      if (!agreed) {
+        button.textContent = idleText;
+        button.disabled = false;
+        return;
+      }
+      const backupName = await applyToFolder(folder, oldFiles, result, scanResult, (text) => { button.textContent = text; });
+      button.textContent = `Done: ${describeResult(result)}`;
+      button.title = `Your old mods are in ${backupName}. Details are in update-report.txt.`;
+    } catch (error) {
+      button.textContent = idleText;
+      button.disabled = false;
+      alert("The folder was not updated: " + (error?.message || String(error)));
+    }
   }
 
   function renderOverlay(scanResult, settings) {
@@ -1058,7 +1578,21 @@
         const strictVersionMatch = !selectedVersion || selectedVersion === "Unknown"
           ? !!directDownloadUrl
           : searchedVersion === selectedVersion;
-        const modeAvailable = !!directDownloadUrl && strictVersionMatch && !isMatch;
+        const modeAvailable = row.exact ? row.updateAvailable === true : !!directDownloadUrl && strictVersionMatch && !isMatch;
+        const fit = describeFit(row, selectedVersion, isMatch);
+        const isNewest = row.exact === true && isMatch && !modeAvailable;
+        const matchKind = row.addedDependency ? "Needed" : row.sameId ? "Same ID" : row.exact ? "Exact" : row.projectId ? "Guess" : "";
+        const matchNote = row.addedDependency
+          ? `Not in your list. Required by ${row.requiredBy}.`
+          : row.customBuild
+            ? "Customized copy. Kept unless it cannot run on the selected version."
+          : row.sameId && row.provider === "github"
+            ? "Not on Modrinth. Matched to the GitHub releases for this mod by mod ID."
+          : row.sameId
+            ? "Exact file is not on Modrinth. Matched by mod ID and author or code."
+            : row.exact
+            ? (row.prereleaseOnly ? `Same file found on Modrinth. Only ${row.prereleaseOnly} builds exist for this version. You can turn those on in Settings.` : `Same file found on ${formatSourceLabel(row.provider, "")}.`)
+            : "Matched by name. Check it before you use it.";
         const matchFound = !!row.matchFound && modeAvailable;
         const siteUrl = String(row.projectUrl || row.listedUrl || "").trim();
         const sourceLabel = formatSourceLabel(row.provider, siteUrl || directDownloadUrl);
@@ -1068,14 +1602,23 @@
         const lastUpdated = formatLastUpdated(lastUpdatedRaw);
         return {
           modFile,
-          currentVersion,
+          currentVersion: row.currentLabel || currentVersion,
+          matchKind,
+          alternatives: Array.isArray(row.alternatives) ? row.alternatives : [],
+          customBuild: !!row.customBuild,
+          matchNote,
+          prereleaseOnly: row.prereleaseOnly || "",
+          missingLabel: row.customBuild && isMatch ? "Customized copy, kept" : isNewest ? "Newest version installed" : row.exact ? `No ${selectedVersion} build` : `${directLinkLabel} (No match)`,
           currentVersionRaw: rawCurrentVersion,
           selectedVersion: selectedVersion || "Unknown",
-          statusSymbol: isMatch ? "&#10004;" : "&#10060;",
-          statusClass: isMatch ? "ok" : "bad",
+          statusSymbol: { ok: "&#10004;", maybe: "?", bad: "&#10060;" }[fit.state],
+          statusClass: fit.state,
+          fitText: fit.text,
+          realName: describeName(row),
+          builtForNote: modeAvailable && row.builtFor ? `Listed for ${row.builtFor}, but the file says it runs on ${selectedVersion}` : "",
           alreadyOnTarget: isMatch,
-          modeSymbolHtml: modeAvailable ? (modeValue === "downgrade" ? "&#8595;" : "&#8593;") : "&#10060;",
-          modeClass: modeAvailable ? "ok" : "bad",
+          modeSymbolHtml: isNewest ? "&#10004;" : modeAvailable ? (modeValue === "downgrade" ? "&#8595;" : "&#8593;") : "&#10060;",
+          modeClass: modeAvailable || isNewest ? "ok" : "bad",
           modeAvailable,
           lastUpdatedLabel: lastUpdated.label,
           lastUpdatedSearch: `${String(lastUpdated.label || "").toLowerCase()} ${lastUpdated.search}`.trim(),
@@ -1086,7 +1629,7 @@
           siteLinkLabel,
           siteUrl,
           matchLabel: matchBaseLabel,
-          matchSearch: `${matchBaseLabel} ${directLinkLabel} ${siteLinkLabel} ${sourceLabel}`.toLowerCase(),
+          matchSearch: `${(row.alternatives || []).map((item) => item.title).join(" ")} ${matchKind} ${matchBaseLabel} ${directLinkLabel} ${siteLinkLabel} ${sourceLabel}`.toLowerCase(),
           matchUrl: matchFound ? directDownloadUrl : "",
           matchFound,
           directDownloadUrl,
@@ -1101,20 +1644,52 @@
         ? allRows.filter((row) => !row.alreadyOnTarget)
         : allRows;
 
+    const canBuildFolder = !!scanResult.localFiles && !scanResult.comparedWith && !scanResult.duplicateMode
+      && (scanResult.results || []).some((row) => row.exact);
+
+    const onNeoforge = scanResult.rescan ? (scanResult.results || []).filter((row) => row.onNeoforge).length : 0;
+
     const overlay = el("div", { id: "muc-overlay", className: `muc-theme-${activeTheme}` });
     overlay.innerHTML = `
       <div class="muc-overlay-card muc-sheets-card" data-density="${escapeHtml(density)}">
         <div class="muc-overlay-top">
           <div class="muc-overlay-header">
             <div>
-              <div class="muc-overlay-title">Scan Results</div>
+              <div class="muc-overlay-title">Scan Results <span class="muc-overlay-version">Mod Update Checker v${escapeHtml(EXTENSION_VERSION)}</span></div>
               <div class="muc-overlay-file">${escapeHtml(scanResult.fileName || "ZIP file")}</div>
               <div class="muc-overlay-meta">Mode: ${escapeHtml(modeLabel)} | Loader: ${escapeHtml(scanResult.detectedLoader || "Unknown")} | Source MC: ${escapeHtml(scanResult.detectedGameVersion || "Unknown")} | Target MC: ${escapeHtml(selectedVersion || "Unknown")}</div>
               <div class="muc-overlay-filter-note">Note: Multiple filters can be set like: a;b;c;q;w;r and it will match any of those values.</div>
             </div>
             <div class="muc-actions muc-overlay-actions">
+              ${canBuildFolder && onNeoforge ? `<button class="muc-btn secondary" id="muc-use-neoforge" title="These mods stopped making Forge builds for ${escapeHtml(selectedVersion)}. You also need to install NeoForge in your launcher.">Use NeoForge (${onNeoforge} more mods)</button>` : ""}
+              ${canBuildFolder && window.showDirectoryPicker ? `<button class="muc-btn primary" id="muc-update-folder" title="Pick your mods folder. Old mods are backed up to a ZIP, then replaced.">Update My Mods Folder</button>` : ""}
+              ${canBuildFolder ? `<button class="muc-btn secondary" id="muc-build-folder" title="Save the full new set as one ZIP. Your own files are not changed.">Save as ZIP</button>` : ""}
               <button class="muc-btn secondary" id="muc-download-all">Download All</button>
               <button class="muc-btn secondary" id="muc-export-jd2">Export META4</button>
+              <button type="button" class="muc-theme-toggle" id="muc-theme-toggle" role="switch" aria-label="Dark mode" aria-checked="${activeTheme !== "light"}" title="${activeTheme !== "light" ? "Switch to light mode" : "Switch to dark mode"}">
+                <span class="muc-toggle-stars" aria-hidden="true"></span>
+                <svg class="muc-toggle-cloud" viewBox="0 0 32 20" aria-hidden="true">
+                  <path fill="#dbeafe" d="M9 19a6 6 0 0 1-.6-11.97A8 8 0 0 1 23.6 8.1 5.5 5.5 0 0 1 24.5 19Z"/>
+                  <path fill="#ffffff" d="M9 16.5a5 5 0 0 1-.2-9.99A7.5 7.5 0 0 1 23 7.6a4.6 4.6 0 0 1 1.2 8.9Z"/>
+                </svg>
+                <span class="muc-toggle-knob" aria-hidden="true">
+                  <svg class="muc-toggle-sun" viewBox="0 0 32 32">
+                    <defs>
+                      <radialGradient id="muc-sun-fill" cx="38%" cy="34%" r="70%">
+                        <stop offset="0" stop-color="#fff7c2"/><stop offset=".45" stop-color="#fcd34d"/><stop offset="1" stop-color="#f59e0b"/>
+                      </radialGradient>
+                    </defs>
+                    <g class="muc-sun-rays" stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round">
+                      <path d="M16 1.8v3.4M16 26.8v3.4M1.8 16h3.4M26.8 16h3.4M5.96 5.96l2.4 2.4M23.64 23.64l2.4 2.4M5.96 26.04l2.4-2.4M23.64 8.36l2.4-2.4"/>
+                    </g>
+                    <circle cx="16" cy="16" r="8.2" fill="url(#muc-sun-fill)"/>
+                  </svg>
+                  <svg class="muc-toggle-moon" viewBox="0 0 32 32">
+                    <path fill="#f1f5f9" d="M20.5 4.6A12 12 0 1 0 27.6 20 9.8 9.8 0 0 1 20.5 4.6Z"/>
+                    <circle cx="11" cy="17" r="1.9" fill="#cbd5e1"/><circle cx="16.5" cy="23" r="1.4" fill="#cbd5e1"/>
+                  </svg>
+                </span>
+              </button>
               <button class="muc-btn secondary" id="muc-close-overlay">Close</button>
             </div>
           </div>
@@ -1127,8 +1702,8 @@
                 <th>Mod</th>
                 <th>Current Version</th>
                 <th>Selected Version</th>
-                <th>Status</th>
-                <th>${escapeHtml(modeColumnLabel)}</th>
+                <th class="muc-status-cell">Status</th>
+                <th class="muc-status-cell">${escapeHtml(modeColumnLabel)}</th>
                 <th>Last Updated</th>
                 <th>Match</th>
               </tr>
@@ -1160,7 +1735,20 @@
                     </select>
                   </div>
                 </th>
-                <th><input type="text" id="muc-filter-match" class="muc-head-filter" placeholder="Filter match"></th>
+                <th>
+                  <div class="muc-last-updated-controls">
+                    <input type="text" id="muc-filter-match" class="muc-head-filter" placeholder="Filter match">
+                    <select id="muc-filter-kind" class="muc-head-filter muc-head-select" title="How the mod was matched">
+                      <option value="all">Any match type</option>
+                      <option value="Exact">Exact</option>
+                      <option value="Same ID">Same ID</option>
+                      <option value="Needed">Needed</option>
+                      <option value="Guess">Guess</option>
+                      <option value="custom">Customized</option>
+                      <option value="">Not found</option>
+                    </select>
+                  </div>
+                </th>
               </tr>
             </thead>
             <tbody id="muc-overlay-rows"></tbody>
@@ -1178,6 +1766,7 @@
     const lastUpdatedFilter = overlay.querySelector("#muc-filter-last-updated");
     const lastUpdatedSort = overlay.querySelector("#muc-sort-last-updated");
     const matchFilter = overlay.querySelector("#muc-filter-match");
+    const kindFilter = overlay.querySelector("#muc-filter-kind");
     let filteredRows = rows;
 
     function renderRows() {
@@ -1191,13 +1780,14 @@
       const sortDirection = lastUpdatedSort?.value === "asc" ? "asc" : "desc";
 
       const filtered = rows.filter((row) => {
-        if (!matchesFilterTokens(row.modFile, modTokens)) return false;
+        if (!matchesFilterTokens(`${row.modFile} ${row.realName}`, modTokens)) return false;
         if (!matchesFilterTokens(row.currentVersion, currentTokens)) return false;
         if (!matchesFilterTokens(row.selectedVersion, selectedTokens)) return false;
         if (!matchesFilterTokens(row.lastUpdatedSearch, lastUpdatedTokens)) return false;
         if (!matchesFilterTokens(row.matchSearch || row.matchLabel, matchTokens)) return false;
-        if (statusNeedle === "match" && row.statusClass !== "ok") return false;
-        if (statusNeedle === "mismatch" && (row.statusClass !== "bad" || !row.matchFound)) return false;
+        if (kindFilter.value === "custom" ? !row.customBuild : kindFilter.value !== "all" && row.matchKind !== kindFilter.value) return false;
+        if (statusNeedle === "match" && !row.alreadyOnTarget) return false;
+        if (statusNeedle === "mismatch" && (row.alreadyOnTarget || !row.matchFound)) return false;
         if (statusNeedle === "no-match" && row.matchFound) return false;
         if (modeNeedle === "available" && !row.modeAvailable) return false;
         if (modeNeedle === "missing" && row.modeAvailable) return false;
@@ -1222,22 +1812,26 @@
 
       rowsBody.innerHTML = filtered.length ? filtered.map((row) => `
         <tr>
-          <td>${escapeHtml(row.modFile)}</td>
+          <td>${escapeHtml(row.modFile)}${row.realName ? `<span class="muc-row-note">${escapeHtml(row.realName)}</span>` : ""}</td>
           <td>${escapeHtml(row.currentVersion)}</td>
           <td>${escapeHtml(row.selectedVersion)}</td>
-          <td class="muc-status-cell"><span class="muc-status-symbol ${row.statusClass}">${row.statusSymbol}</span></td>
+          <td class="muc-status-cell"><span class="muc-status-symbol ${row.statusClass}">${row.statusSymbol}</span>${row.fitText ? `<span class="muc-row-note">${escapeHtml(row.fitText)}</span>` : ""}</td>
           <td class="muc-status-cell"><span class="muc-mode-symbol ${row.modeClass}">${row.modeSymbolHtml}</span></td>
           <td title="${escapeHtml(row.lastUpdatedTitle || "")}">${escapeHtml(row.lastUpdatedLabel)}</td>
           <td class="muc-match-cell">
             <div class="muc-match-links">
+              ${row.matchKind ? `<span class="muc-match-kind ${row.matchKind.toLowerCase().replace(" ", "-")}" title="${escapeHtml(row.matchNote)}">${escapeHtml(row.matchKind)}${row.prereleaseOnly ? ` (${escapeHtml(row.prereleaseOnly)} only)` : ""}</span>` : ""}
               ${row.matchFound
                 ? `<a class="muc-link" href="${escapeHtml(row.matchUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(row.directLinkLabel)}</a>`
-                : `<span class="muc-no-match">${escapeHtml(`${row.directLinkLabel} (No match)`)}</span>`
+                : `<span class="muc-no-match">${escapeHtml(row.missingLabel)}</span>`
               }
+              ${row.builtForNote ? `<span class="muc-row-note">${escapeHtml(row.builtForNote)}</span>` : ""}
               ${row.siteUrl
                 ? `<a class="muc-link muc-link-secondary" href="${escapeHtml(row.siteUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(row.siteLinkLabel)}</a>`
                 : `<span class="muc-no-match">${escapeHtml(`${row.siteLinkLabel} (Unavailable)`)}</span>`
               }
+              ${row.alternatives.length ? `<span class="muc-alternatives-title" title="Similar mods with a build for this version. Not installed.">Alternatives</span>` : ""}
+              ${row.alternatives.map((item) => `<span class="muc-alternative"><a class="muc-link" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(item.about)}">${escapeHtml(item.title)}</a> ${escapeHtml(describePopularity(item))}</span>`).join("")}
             </div>
           </td>
         </tr>
@@ -1253,10 +1847,31 @@
     });
     statusFilter.addEventListener("change", renderRows);
     modeFilter.addEventListener("change", renderRows);
+    kindFilter.addEventListener("change", renderRows);
     if (lastUpdatedSort) lastUpdatedSort.addEventListener("change", renderRows);
     renderRows();
 
     overlay.querySelector("#muc-close-overlay").addEventListener("click", closeOverlay);
+    overlay.querySelector("#muc-theme-toggle").addEventListener("click", () => toggleTheme(overlay));
+    overlay.querySelector("#muc-build-folder")?.addEventListener("click", (event) => {
+      runZipBuild(scanResult, selectedVersion, event.currentTarget);
+    });
+    overlay.querySelector("#muc-use-neoforge")?.addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      const idleText = button.textContent;
+      button.disabled = true;
+      button.textContent = "Checking NeoForge";
+      try {
+        renderOverlay(await scanResult.rescan("neoforge"), settings);
+      } catch (error) {
+        button.disabled = false;
+        button.textContent = idleText;
+        alert("Could not check NeoForge: " + (error?.message || String(error)));
+      }
+    });
+    overlay.querySelector("#muc-update-folder")?.addEventListener("click", (event) => {
+      runFolderUpdate(scanResult, selectedVersion, event.currentTarget);
+    });
 
     function collectFilteredDirectLinks() {
       const exportRows = filteredRows
@@ -1352,59 +1967,60 @@
 
   async function scanZipFile(file, root, options, preparingLabel = "Preparing ZIP") {
     setProgress(root, 2, preparingLabel, file.name);
-    let port;
-    try {
-      const buffer = await file.arrayBuffer();
-      const bytes = Array.from(new Uint8Array(buffer));
-
-      port = chrome.runtime.connect({ name: "scan-progress" });
-      const scanPromise = new Promise((resolve, reject) => {
-        port.onMessage.addListener((msg) => {
-          if (msg.type === "progress") {
-            setProgress(root, msg.percent ?? 0, msg.label || "Scanning...", msg.subtext || "");
-          } else if (msg.type === "result") {
-            resolve(msg.payload);
-          } else if (msg.type === "error") {
-            reject(new Error(msg.error || "Unknown scan error"));
-          }
-        });
-      });
-
-      port.postMessage({
-        type: "SCAN_WITH_PROGRESS",
-        fileName: file.name,
-        bytes,
-        options
-      });
-
-      return await scanPromise;
-    } finally {
-      try { port?.disconnect(); } catch {}
-    }
+    const items = JarTools.openZip(await file.arrayBuffer()).map((entry) => ({ path: entry.fileName, read: entry.read }));
+    return await scanItems(items, file.name, root, options);
   }
 
   async function scanFolderFiles(files, root, options, preparingLabel = "Preparing folder") {
     setProgress(root, 2, preparingLabel, `${files.length} files selected`);
-    const entries = [];
+    const items = files.filter((file) => file?.name).map((file) => ({
+      path: (file.webkitRelativePath || file.name).replace(/^\/+/, ""),
+      read: async () => new Uint8Array(await file.arrayBuffer())
+    }));
+    const folderName = (files[0]?.webkitRelativePath || "Selected Folder").split("/")[0] || "Selected Folder";
+    return await scanItems(items, folderName, root, options);
+  }
+
+  async function scanItems(items, sourceName, root, options) {
     const inlineTextFiles = new Set(["manifest.json", "modrinth.index.json", "modlist.html"]);
-    const total = files.length || 1;
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      if (!file || !file.name) continue;
-      const relPath = (file.webkitRelativePath || file.name || "").replace(/^\/+/, "");
-      const baseName = relPath.split("/").pop().toLowerCase();
-      if (inlineTextFiles.has(baseName)) {
-        const text = await file.text();
-        entries.push({ fileName: relPath, text });
+    const isJar = (path) => path.toLowerCase().endsWith(".jar");
+    const inModsFolder = (path) => /(^|\/)mods\//i.test(path);
+    const onlyModsFolder = items.some((item) => isJar(item.path) && inModsFolder(item.path));
+    const localFiles = new Map();
+    const localHashes = new Map();
+    const entries = [];
+    for (let i = 0; i < items.length; i++) {
+      const { path, read } = items[i];
+      if (isJar(path)) {
+        if (onlyModsFolder && !inModsFolder(path)) continue;
+        localFiles.set(path, read);
+        const info = await JarTools.describeJar(await read(), { fingerprint: !!options?.curseforgeApiKey });
+        localHashes.set(path, info.sha512);
+        entries.push({ fileName: path, ...info });
+      } else if (inlineTextFiles.has(path.split("/").pop().toLowerCase())) {
+        entries.push({ fileName: path, text: new TextDecoder().decode(await read()) });
       } else {
-        entries.push({ fileName: relPath });
+        entries.push({ fileName: path });
       }
-      if (i % 200 === 0) {
-        setProgress(root, 2 + Math.round((Math.min(i + 1, total) / total) * 18), "Indexing folder", `${i + 1}/${total} files prepared`);
+      if (i % 10 === 0) {
+        setProgress(root, 2 + Math.round(((i + 1) / items.length) * 5), "Reading files", `${i + 1}/${items.length} files read`);
       }
     }
 
-    const folderName = (files[0]?.webkitRelativePath || "Selected Folder").split("/")[0] || "Selected Folder";
+    const result = await runBackgroundScan(sourceName, entries, options, root);
+    return {
+      ...result,
+      localFiles,
+      localHashes,
+      rescan: async (loaderOverride) => ({
+        ...await runBackgroundScan(sourceName, entries, { ...options, loaderOverride }, root),
+        localFiles,
+        localHashes
+      })
+    };
+  }
+
+  async function runBackgroundScan(sourceName, entries, options, root) {
     let port;
     try {
       port = chrome.runtime.connect({ name: "scan-progress" });
@@ -1419,14 +2035,7 @@
           }
         });
       });
-
-      port.postMessage({
-        type: "SCAN_FOLDER_WITH_PROGRESS",
-        fileName: folderName,
-        entries,
-        options
-      });
-
+      port.postMessage({ type: "SCAN_FOLDER_WITH_PROGRESS", fileName: sourceName, entries, options });
       return await scanPromise;
     } finally {
       try { port?.disconnect(); } catch {}
@@ -1513,6 +2122,7 @@
   root.innerHTML = `
     <div class="muc-card">
       <button class="muc-panel-close" id="muc-card-close" aria-label="Close">×</button>
+      <div class="muc-version">Mod Update Checker v${escapeHtml(EXTENSION_VERSION)}</div>
       <div class="muc-title" id="muc-panel-title">Check Mod Updates?</div>
       <div class="muc-text" id="muc-panel-text">Upload a CurseForge or Modrinth ZIP or folder. Pick what you want to do first, then scan. Advanced scan toggles now live in Settings.</div>
 
@@ -1880,7 +2490,9 @@
   }
 
   function populateTargetVersionOptions(versions, selected) {
-    const list = sanitizeMinecraftVersionDatabase(versions);
+    const saved = sanitizeMinecraftVersionDatabase(versions);
+    const newest = saved.reduce((best, version) => (compareMinecraftVersions(version, best) > 0 ? version : best), "0");
+    const list = [...DEFAULTS.minecraftVersionDatabase.filter((version) => compareMinecraftVersions(version, newest) > 0), ...saved];
     const selectedValue = normalizeLegacyVersion(selected || "");
     const hasSelected = selectedValue && list.includes(selectedValue);
     const options = [
@@ -2067,6 +2679,7 @@
     ignoreCurrentVersionMode = !duplicateMode && !fabricUpdateMode && ignoreCurrentVersionSetting && !onlyUpdatesCurrentSetting;
     if (panelModeSelect) panelModeSelect.value = panelModeFromSettings({
       scanMode: scanModeSetting,
+      searchMode: fabricUpdateMode ? "attempt-update-fabric" : "standard",
       checkDuplicateMods: duplicateMode,
       ignoreCurrentVersionMods: ignoreCurrentVersionSetting,
       onlyUpdatesCurrentSelected: onlyUpdatesCurrentSetting
@@ -2106,13 +2719,13 @@
         setProgress(root, percent, label, subtext);
       });
       const loaderText = result.loaderKey
-        ? `${result.loaderKey}: ${result.loaderBefore || "n/a"} -> ${result.loaderAfter || "n/a"}`
+        ? `${result.loaderKey}: ${result.loaderBefore || "n/a"} to ${result.loaderAfter || "n/a"}`
         : `fabricloader: >=${result.minimumLoaderVersion}`;
       setProgress(
         root,
         100,
         "Update complete",
-        `${result.updatedPath} | minecraft: ${result.minecraftBefore} -> ${result.minecraftAfter} | ${loaderText}`
+        `${result.updatedPath} | minecraft: ${result.minecraftBefore} to ${result.minecraftAfter} | ${loaderText}`
       );
 
       const suggested = sanitizeFilename(result.outputFileName.replace(/\.jar$/i, ""), "updated-mod");
@@ -2135,6 +2748,8 @@
     }
   }
 
+  askBackground({ type: "REFRESH_GAME_VERSIONS" });
+  askBackground({ type: "CHECK_FOR_UPDATE" }).then((update) => { if (update?.popup) showUpdatePopup(update); });
   getSettings().then((settings) => {
     const versions = (settings.minecraftVersionDatabase && settings.minecraftVersionDatabase.length) ? settings.minecraftVersionDatabase : DEFAULTS.minecraftVersionDatabase;
     populateTargetVersionOptions(versions, settings.targetVersion || "");
@@ -2267,7 +2882,7 @@
       const filtered = filterResultsByExistingMods(oldScan, newScan, selectedTarget);
       const oldName = compareUploads.old.label || oldScan.fileName || "Old Pack";
       const newName = compareUploads.newer.label || newScan.fileName || "New Pack";
-      filtered.fileName = `${oldName} -> ${newName}`;
+      filtered.fileName = `${oldName} to ${newName}`;
       setProgress(root, 100, "Scan complete", `${filtered.count || 0} rows remain after ignoring existing mods`);
       setTimeout(() => clearProgress(root), 800);
       renderOverlay(filtered, await getSettings());
@@ -2290,6 +2905,7 @@
       setThemeClass(root, nextTheme);
       const overlay = document.getElementById("muc-overlay");
       if (overlay) setThemeClass(overlay, nextTheme);
+      setThemeClass(document.getElementById("muc-update-popup"), nextTheme);
     }
 
     if (changes?.targetVersion || changes?.minecraftVersionDatabase) {
@@ -2303,6 +2919,7 @@
       const nextSettings = {
         scanMode: changes?.scanMode ? changes.scanMode.newValue : scanModeSetting,
         searchMode: changes?.searchMode ? changes.searchMode.newValue : resolveSearchModeFromSettings({
+          searchMode: fabricUpdateMode ? "attempt-update-fabric" : "standard",
           checkDuplicateMods: duplicateMode,
           ignoreCurrentVersionMods: ignoreCurrentVersionSetting,
           onlyUpdatesCurrentSelected: onlyUpdatesCurrentSetting
@@ -2328,5 +2945,4 @@
     }
   });
 })();
-
 

@@ -1,15 +1,41 @@
 {
   "manifest_version": 3,
   "name": "Link Scraper",
-  "version": "3.5",
+  "version": "4.0",
   "description": "Scrapes links, filters results, saves Meta4 files, and supports clean PokeHarbor ROM hack scraping.",
   "permissions": [
     "activeTab",
     "scripting",
-    "clipboardWrite"
+    "storage",
+    "declarativeNetRequest"
   ],
   "host_permissions": [
-    "https://www.pokeharbor.com/*"
+    "https://www.pokeharbor.com/*",
+    "https://www.mediafire.com/*",
+    "https://g.api.mega.co.nz/*",
+    "https://drive.google.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.pokeharbor.com/*"
+      ],
+      "js": [
+        "ads.js"
+      ],
+      "css": [
+        "ads.css"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.pokeharbor.com/*"
+      ],
+      "js": [
+        "auto-open.js"
+      ]
+    }
   ],
   "background": {
     "service_worker": "background.js"
@@ -28,5 +54,14 @@
     "32": "icons/icon32.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
+  },
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "ads",
+        "enabled": true,
+        "path": "ad-rules.json"
+      }
+    ]
   }
 }

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Stremio Addon - Chimera Folders",
-  "version": "4.1.0",
+  "version": "5.0.0",
   "description": "Enhances Stremio Web with customizable folders, multiple folder view layouts, edit mode tools, fullscreen auto hide, shared backup tools, and a Stremio-matched UI.",
   "icons": {
     "128": "icon.png"
@@ -16,7 +16,7 @@
   "content_scripts": [
     {
       "matches": ["https://web.stremio.com/*"],
-      "js": ["addon.js"],
+      "js": ["shared.js", "addon.js"],
       "run_at": "document_idle"
     }
   ],
@@ -31,5 +31,9 @@
   ],
   "host_permissions": [
     "https://web.stremio.com/*"
+  ],
+  "optional_host_permissions": [
+    "https://api.trakt.tv/*",
+    "https://auth.trakt.tv/*"
   ]
 }

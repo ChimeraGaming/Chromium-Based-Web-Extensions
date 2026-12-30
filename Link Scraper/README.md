@@ -18,48 +18,52 @@ It is built for fast link collection, include and exclude filtering, lightweight
 - Use **Edit** mode to remove links from the current result set
 - Use **Descriptions** mode to attach notes to links
 - Save filtered links as a `.meta4` file
+- Copy filtered links with **Copy links**
 - Work from a draggable, resizable overlay panel
-- Use **All Links** mode for general page scraping
+- Use **Any Site** mode for general page scraping
+- Scrape whole sections of a site from **Any Site** mode
+- Find downloads behind buttons, in plain text, and in folders
 - Use **PokeHarbor** mode for ROM hack download collection
-- Follow PokeHarbor category pagination automatically
-- Detect the current PokeHarbor category page automatically
-- Scrape PokeHarbor ROM hack posts from the main content area only
+- Scrape each PokeHarbor system with its own button, or all of them at once
+- Open automatically on PokeHarbor pages
+- Block ads and popups on PokeHarbor
+- Keep PokeHarbor results while moving between pages
 - Ignore PokeHarbor navigation, ads, sidebars, author links, footer links, and pagination links
-- Open each PokeHarbor ROM hack post and choose one usable download host link
-- Prefer common download hosts such as MediaFire, Mega, Google Drive, Dropbox, Pixeldrain, GoFile, Archive.org, and 1fichier
+- Choose one usable download host link per ROM hack post
+- Save every current version of a ROM hack with **Every version**
+- Hide links you already saved with **Only new**
+- Show saved ROM hacks that have a newer version under **Updated**
+- Show posts without a download link under **Skipped**
+- Find dead links with **Check links** and switch to a working one when the post has it
+- Prefer common download hosts such as MediaFire, Mega, Google Drive, Dropbox, Pixeldrain, GoFile, Archive.org, 1fichier, OneDrive, and GitHub releases
 - Show live progress bars for scraping steps such as collecting ROM posts and finding download links
-- Include page number and ROM hack title descriptions in the visible output
+- Include system and ROM hack title descriptions in the visible output
+- Show a popup when a new version is available on GitHub
 
 ---
 
 ## PokeHarbor Mode
 
-PokeHarbor mode is designed for category pages such as:
+PokeHarbor mode is designed for systems such as:
 
 ```text
-https://www.pokeharbor.com/category/roms/gba/
-https://www.pokeharbor.com/category/roms/nds-roms/
-https://www.pokeharbor.com/category/roms/gbc/
-https://www.pokeharbor.com/category/rpgxp/
-https://www.pokeharbor.com/category/completed-roms/
+GBA
+NDS
+GBC
+RPGXP
+Completed
 ```
 
-It also works when opened from later pagination pages, such as:
-
-```text
-https://www.pokeharbor.com/category/roms/gba/page/2/
-```
+It works from any PokeHarbor page.
 
 When PokeHarbor mode is active, the extension:
 
-1. Detects the current category.
-2. Finds the real first page for that category.
-3. Detects the last pagination page.
-4. Scrapes ROM hack post links from the main content grid.
-5. Opens each ROM hack post.
-6. Finds the best available download host button or link.
-7. Keeps one working download link per ROM hack.
-8. Saves the final list as a `.meta4` file.
+1. Finds the systems in the site menu.
+2. Shows a button for each system.
+3. Loads every ROM hack post for the systems you pick.
+4. Finds the best available download host button or link.
+5. Keeps one download link per ROM hack.
+6. Saves the final list as a `.meta4` file.
 
 This prevents JDownloader2 from receiving the PokeHarbor article pages when the actual goal is to collect the host download links.
 
@@ -78,10 +82,14 @@ Pixeldrain
 GoFile
 Archive.org
 1fichier
+OneDrive
+GitHub releases
 Other likely download links
 ```
 
-If no download link is found inside a ROM hack post, the item is skipped from the `.meta4` output and counted as a missing download in the status text.
+Use **Host** to pick a different host first.
+
+If no download link is found inside a ROM hack post, the item is skipped from the `.meta4` output and listed under **Skipped**.
 
 ---
 
@@ -99,8 +107,8 @@ If no download link is found inside a ROM hack post, the item is skipped from th
 
 1. Open the page you want to inspect.
 2. Click the extension icon to open the overlay.
-3. Choose **All Links** or **PokeHarbor** mode.
-4. Click **Scrape links** or **Scrape PokeHarbor**.
+3. Choose **Any Site** or **PokeHarbor** mode.
+4. Click **Scrape links** or pick a system.
 5. Use **Filter In** and **Filter Out** if needed.
 6. Switch to **Edit** or **Descriptions** mode when you want to refine the list.
 7. Save the filtered result as `.meta4` when ready.
@@ -111,23 +119,23 @@ If no download link is found inside a ROM hack post, the item is skipped from th
 
 ### Scraping
 
-<img width="416" height="357" alt="Link Scraper scraping view" src="https://github.com/user-attachments/assets/eade60d1-f3e1-4432-9313-f9f22220b410" />
+<img width="415" alt="Link Scraper scraping view" src="Images/scraping.png" />
 
 ### Filtering
 
-<img width="415" height="355" alt="Link Scraper filtering view" src="https://github.com/user-attachments/assets/62a3d215-1e7d-4371-8f1a-1d4783da3d3d" />
+<img width="415" alt="Link Scraper filtering view" src="Images/filtering.png" />
 
 ### Descriptions
 
-<img width="414" height="324" alt="Link Scraper descriptions view" src="https://github.com/user-attachments/assets/65288608-8ee5-43f7-9d41-77e0473d5f73" />
+<img width="415" alt="Link Scraper descriptions view" src="Images/descriptions.png" />
 
 ### Main View
 
-<img width="1867" height="952" alt="Link Scraper main view" src="https://github.com/user-attachments/assets/a47680f9-85f6-424f-be4a-fd6300aa0e3c" />
+<img width="960" alt="Link Scraper main view" src="Images/main-view.png" />
 
 ### PokeHarbor Scraping
 
-<img width="478" height="492" alt="Link Scraper PokeHarbor scraping view" src="https://github.com/user-attachments/assets/06259ac9-ffa0-4b4e-bc53-21c8903e7757" />
+<img width="415" alt="Link Scraper PokeHarbor scraping view" src="Images/pokeharbor-scraping.png" />
 
 ---
 
@@ -136,14 +144,14 @@ If no download link is found inside a ROM hack post, the item is skipped from th
 In the overlay, PokeHarbor results include descriptions like:
 
 ```text
-Page 1 | Pokemon Null
+GBA | Pokemon Null
 https://download-host-link.example/file
 ```
 
 The saved `.meta4` file stores the actual download URL inside each file entry:
 
 ```xml
-<file name="Page 1 | Pokemon Null">
+<file name="GBA | Pokemon Null">
   <url>https://download-host-link.example/file</url>
 </file>
 ```
@@ -158,11 +166,13 @@ The extension uses the following permissions:
 
 ```json
 {
-  "permissions": ["activeTab", "scripting", "clipboardWrite"]
+  "permissions": ["activeTab", "scripting", "storage", "declarativeNetRequest"]
 }
 ```
 
-PokeHarbor mode also requires host access for PokeHarbor pages so it can follow category pagination and read individual ROM hack posts.
+PokeHarbor mode also requires host access for PokeHarbor pages so it can read systems and individual ROM hack posts.
+
+**Check links** requires host access for MediaFire, Mega, and Google Drive.
 
 ---
 

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Mod Update Checker",
-  "version": "2.1",
+  "version": "3.0",
   "description": "Scan CurseForge or Modrinth modpack ZIPs, target a Minecraft version for conversion, compare mod availability, and open saved fallback searches.",
   "permissions": ["storage"],
   "host_permissions": [
@@ -11,10 +11,12 @@
     "https://api.curseforge.com/*",
     "https://meta.fabricmc.net/*",
     "https://github.com/*",
-    "https://api.github.com/*"
+    "https://api.github.com/*",
+    "https://release-assets.githubusercontent.com/*",
+    "https://objects.githubusercontent.com/*"
   ],
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "service-worker-3.0.js"
   },
   "content_scripts": [
     {
@@ -22,7 +24,7 @@
         "https://modrinth.com/*",
         "https://www.curseforge.com/*"
       ],
-      "js": ["content.js"],
+      "js": ["jar-tools.js", "content.js"],
       "css": ["content.css"],
       "run_at": "document_idle"
     }

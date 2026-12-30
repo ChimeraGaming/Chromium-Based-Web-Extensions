@@ -5,9 +5,46 @@ All notable changes to this project are documented here.
 ---
 
 <details open>
-<summary><strong>Version 2.x</strong></summary>
+<summary><strong>Version 3.x</strong></summary>
 
 <details open>
+<summary><strong>Version 3.0</strong></summary>
+
+### Added
+- `Update My Mods Folder` with a backup ZIP.
+- `Save as ZIP` for the full updated pack.
+- Required mods are added and unused library mods are removed.
+- Exact file and mod ID matching, including renamed files.
+- GitHub release lookup for mods that are not on Modrinth.
+- Up to three alternatives for mods with no match.
+- Status reasons for each mod.
+- Match type filter.
+- `Use NeoForge` button for Forge packs.
+- Dark and light toggle in the scan results.
+- Version number in the panel, results, Settings, Roadmap, and popup.
+- Update popup for new GitHub releases.
+
+### Changed
+- New Minecraft versions are added to the version database automatically.
+- Mod loader and Minecraft version are read from the mods instead of the filenames.
+
+### Fixed
+- Wrong matches between mods with similar names.
+- Scan failures on large ZIPs.
+- Beta and alpha toggles picking an older build over a newer release.
+- `Check for Updates` not listing newer builds.
+- All upload boxes showing at once.
+- Scan mode dropdown showing the wrong mode for `Attempt to update mod (Fabric only)`.
+- Old background script still running after an update.
+
+</details>
+
+</details>
+
+<details>
+<summary><strong>Version 2.x</strong></summary>
+
+<details>
 <summary><strong>Version 2.1</strong></summary>
 
 ### Fixed

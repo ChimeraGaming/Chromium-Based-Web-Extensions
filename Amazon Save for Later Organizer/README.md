@@ -1,19 +1,31 @@
 # Amazon Save for Later Organizer
 
-Amazon Save for Later Organizer helps you scan and manage your Amazon "Save for Later" list with a collapsible sidebar interface.
+Amazon Save for Later Organizer scans your Amazon "Save for Later" list and shows it in a sidebar you can collapse.
 
-The extension opens each saved item in a background tab, grabs the full product title, and closes the tab so your saved items are easier to search and review.
+It scans your saved items in the background, grabs the full product titles, and sorts them into categories so they are easier to find.
 
 ---
 
 ## Features
 
-- Real-time search for scanned items
-- Background title scraping for fuller product names
-- Collapsible sidebar with a glowing, animated UI
-- One-click scan and populate flow with a live item counter
-- Saved sidebar state across sessions
-- Local browser processing with no servers and no tracking
+- Search that filters as you type, even with typos or a short description
+- Full product names
+- Categories and subcategories you can collapse
+- Custom categories with the ✎ button
+- Background scan that keeps going while you browse Amazon
+- Delete items from Amazon with the 🗑 button, or a whole subfolder with **Delete all**
+- Duplicates removed from Amazon after a scan, keeping one
+- Clothing sorted by gender and size
+- Price drop labels and filters
+- Discontinued or no longer available group with a Find similar button
+- CSV export
+- Trending popup with pictures, prices, and links for up to 50 items on Amazon
+- Sidebar you can drag, resize, and collapse
+- Update popup for new GitHub releases
+- Neon theme
+- Item counter while it scans
+- Sidebar remembers if it was open or closed
+- Runs in your browser with no servers and no tracking
 
 ---
 
@@ -22,7 +34,7 @@ The extension opens each saved item in a background tab, grabs the full product 
 - Scan speed depends on your internet connection and device performance.
 - More than 250 items may cause UI lag.
 - More than 1000 items may crash Chrome on lower-spec machines.
-- Avoid running multiple scans at the same time for best results.
+- Only run one scan at a time.
 
 ---
 
@@ -44,11 +56,10 @@ See the latest screenshots in the [UI Changelog](https://github.com/ChimeraGamin
 
 ## How It Works
 
-1. Visit your Amazon cart and scroll to the "Save for Later" section.
+1. Visit any Amazon page while signed in.
 2. Let the sidebar load.
-3. Click **Start Scan**. The page will auto-scroll during the scan.
-4. Click **Populate** after the scan finishes.
-5. Review the collected items in the sidebar.
+3. Click **Start Scan**. The scan runs in the background, so you can keep browsing.
+4. Review the collected items in the sidebar.
 
 ---
 

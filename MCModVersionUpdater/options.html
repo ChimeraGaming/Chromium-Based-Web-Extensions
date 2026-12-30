@@ -29,6 +29,7 @@
     .card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 14px; padding: 18px; margin-top: 16px; }
     .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
     h1, h2 { margin-top: 0; color: var(--fg); }
+    .version-tag { color: var(--muted); font-size: 16px; font-weight: 400; white-space: nowrap; }
     .card-head h2 { margin: 0; }
     label { display: block; margin: 12px 0; color: var(--label); }
     .stacked-field { margin: 12px 0; color: var(--label); }
@@ -146,7 +147,8 @@
   </style>
 </head>
 <body>
-  <h1>Mod Update Checker Settings</h1>
+  <h1>Mod Update Checker Settings <span class="version-tag" data-extension-version></span></h1>
+  <div data-extension-update></div>
 
   <div class="card">
     <h2>Core Settings</h2>
@@ -252,6 +254,7 @@
     </div>
   </div>
 
+  <script src="version.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

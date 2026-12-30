@@ -4,8 +4,8 @@ By using the **Amazon Save For Later Organizer**, you agree to the following ter
 
 ## Disclaimer
 
-This extension is provided “as is” with no warranties or guarantees. Its functionality may be affected by:
-- Changes to Amazon’s website structure or functionality
+This extension is provided "as is" with no warranties or guarantees. Its functionality may be affected by:
+- Changes to Amazon's website structure or functionality
 - Browser limitations or performance constraints
 
 ## User Responsibility
@@ -21,7 +21,7 @@ This helps maintain credit, version integrity, and security across all distribut
 
 ## Updates and Changes
 
-These terms and the extension’s features may be updated at any time without prior notice.
+These terms and the extension's features may be updated at any time without prior notice.
 
 ## Contact
 
