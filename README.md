@@ -41,19 +41,25 @@ Custom Stremio projects focused on organization, workflow improvements, and UI e
 
 Current project:
 
-- Chimera Folders
+- Chimera Folders `5.0.0` - custom folders for Stremio Web with profiles, encrypted locks, library import, watch progress, and automatic backups
 
 ### [Amazon Save for Later Organizer](./Amazon%20Save%20for%20Later%20Organizer)
 
-A sidebar tool for organizing Amazon's Save for Later section with searchable results, folder-style grouping, and a cleaner browsing workflow.
+Current version: `3.0`
+
+A sidebar tool for organizing Amazon's Save for Later section with background scans, search, categories and subcategories, price drop labels, CSV export, and a trending popup.
 
 ### [Link Scraper](./Link%20Scraper)
 
-A Chromium-based utility that scrapes links from the current page, lets you filter and edit results, and supports `.meta4` export.
+Current version: `4.0`
+
+A Chromium-based utility that scrapes links from a page or whole sections of a site, lets you filter and edit results, checks for dead links, and supports `.meta4` export. Includes a PokeHarbor mode for ROM hacks.
 
 ### [MCModVersionUpdater](./MCModVersionUpdater)
 
-A Chromium-based Minecraft modpack utility that scans ZIPs or folders and compares mods against a selected Minecraft version for update, downgrade, duplicate check, and comparison workflows.
+Current version: `3.0`
+
+Mod Update Checker is a Chromium-based Minecraft modpack utility that scans ZIPs or folders and compares mods against a selected Minecraft version for update, downgrade, duplicate check, and comparison workflows. It can also update your mods folder or save the updated pack as a ZIP.
 
 ---
 
