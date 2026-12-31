@@ -1,14 +1,17 @@
-export const page = (version, languages) => `<!doctype html>
+export const page = (version, languages, dots, maxDubs) => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Koemoji - Anime Sub/Dub Detection</title>
+<link rel="icon" type="image/png" href="/logo.png">
 <style>
-  :root { color-scheme: dark; --ground: #0f0d18; --field: #1b1828; --line: #2c2840; --text: #f4f2fb; --soft: #aea9c4; --main: #7b5bf5; --sub: #f5c542; --dub: #b06cf0; }
+  :root { color-scheme: dark; --ground: #0f0d18; --field: #1b1828; --line: #2c2840; --text: #f4f2fb; --soft: #aea9c4; --main: #7b5bf5; --focus: #f5c542; }
   * { box-sizing: border-box; min-width: 0; }
   body { margin: 0; background: var(--ground); color: var(--text); font: 16px/1.55 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
   main { max-width: 760px; margin: 0 auto; padding: 40px 20px 72px; }
+  header { display: flex; align-items: center; gap: 20px; margin-bottom: 20px; }
+  header img { flex: none; width: clamp(84px, 12vw, 112px); height: auto; }
   h1 { margin: 0; font-size: clamp(34px, 5vw, 48px); line-height: 1.05; font-weight: 700; letter-spacing: -0.02em; }
   h1 span { display: block; margin-top: 8px; font-size: 0.5em; line-height: 1.2; letter-spacing: 0; color: #c9bfff; }
   h2 { margin: 0 0 14px; font-size: 22px; line-height: 1.2; }
@@ -16,13 +19,20 @@ export const page = (version, languages) => `<!doctype html>
   p { margin: 12px 0; }
   .lead { max-width: 64ch; font-size: 18px; }
   .version { display: inline-block; margin: 14px 0 0; padding: 3px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 14px; color: var(--soft); }
-  .dot { display: inline-block; width: 13px; height: 13px; border-radius: 50%; background: var(--sub); }
-  .dot.dub { background: var(--dub); }
+  .dot { display: inline-block; width: 13px; height: 13px; border-radius: 50%; }
+  .dot.yellow { background: #f5c542; }
+  .dot.purple { background: #b06cf0; }
+  .dot.green { background: #4fc26b; }
+  .dot.blue { background: #4a9df8; }
+  .dot.orange { background: #f58f3c; }
+  .dot.red { background: #ee5a5a; }
+  .dot.brown { background: #a36a45; }
+  .dot.black { background: #17151f; box-shadow: 0 0 0 1px #8d87a6; }
   section { margin-top: 32px; padding-top: 30px; border-top: 1px solid var(--line); }
   small { display: block; max-width: 68ch; margin-top: 8px; font-size: 14px; line-height: 1.5; color: var(--soft); }
   a { color: #c3b3ff; }
   [hidden] { display: none !important; }
-  :focus-visible { outline: 3px solid var(--sub); outline-offset: 2px; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
   label { display: block; margin: 22px 0 8px; font-weight: 600; }
   .check { display: flex; gap: 12px; align-items: center; font-weight: 500; cursor: pointer; }
@@ -40,6 +50,21 @@ export const page = (version, languages) => `<!doctype html>
   button.second { background: #2b2740; }
   button.second:hover { background: #3a3554; }
   .buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+
+  #labels { display: grid; gap: 10px; margin-bottom: 12px; }
+  .kind { display: grid; grid-template-columns: auto 3em minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--field); }
+  .kind > span { grid-column: 3 / -1; color: var(--soft); }
+  .kind select { background-color: var(--ground); }
+  .kind select:nth-last-child(2) { grid-column: 3 / -1; }
+  .color { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 10px 14px; }
+  .color .dot { width: 20px; height: 20px; }
+  .color::after { content: ""; margin-top: 3px; border: 5px solid transparent; border-top-color: currentColor; border-bottom: 0; }
+  .remove { padding-inline: 16px; }
+  .swatches { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+  .swatches button { display: grid; place-items: center; width: 46px; padding: 0; border: 2px solid transparent; background: none; }
+  .swatches button:hover { background: #2b2740; }
+  .swatches button[aria-pressed=true] { border-color: var(--text); }
+  .swatches .dot { width: 24px; height: 24px; }
 
   #list, #found { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(165px, calc(50% - 5px)), 1fr)); grid-auto-rows: 1fr; gap: 10px; }
   #list:not(:empty) { margin-top: 18px; }
@@ -77,6 +102,12 @@ export const page = (version, languages) => `<!doctype html>
   dialog .buttons { align-items: center; margin-top: 18px; }
   progress { width: 100%; height: 10px; accent-color: var(--main); }
 
+  @media (max-width: 520px) {
+    .kind select, .kind select:nth-last-child(2) { grid-column: 1 / -1; order: 1; }
+    .remove { grid-column: 4; }
+    .swatches { order: 2; }
+  }
+
   /* On wide screens the preview fills the right side, like the episode screen in Stremio. */
   @media (min-width: 1080px) {
     body { padding-right: 42vw; }
@@ -89,8 +120,11 @@ export const page = (version, languages) => `<!doctype html>
 </head>
 <body>
 <main>
-  <h1>Koemoji <span>Anime Sub/Dub Detection</span></h1>
-  <p class="lead">Shows if anime streams from your other addons are <span class="dot"></span> Sub or <span class="dot dub"></span> Dub. In Japanese, koe is voice and moji is text.</p>
+  <header>
+    <img src="/logo.png" width="112" height="112" alt="">
+    <h1>Koemoji <span>Anime Sub/Dub Detection</span></h1>
+  </header>
+  <p class="lead">Shows if anime streams from your other addons are <span id="leadSub"></span> Sub or <span id="leadDub"></span> Dub. In Japanese, koe is voice and moji is text.</p>
   <p class="version">Version ${version}</p>
 
   <dialog id="popup" aria-labelledby="step" aria-describedby="note">
@@ -123,11 +157,11 @@ export const page = (version, languages) => `<!doctype html>
 
   <section>
   <h2>Choose your settings</h2>
-  <label for="language">Dub language</label>
-  <select id="language">
-    ${languages.map((name) => `<option>${name}</option>`).join("\n    ")}
-  </select>
-  <small>English is the default. After you add your addons, this lists the languages found in their streams for a few anime. Some may only be subtitles. Sub always means Japanese audio.</small>
+  <h3 id="labelsTitle">Labels</h3>
+  <p><small>Click a dot to change its color. Sub always means Japanese audio. English is the default for Dub.</small></p>
+  <div id="labels" role="group" aria-labelledby="labelsTitle"></div>
+  <button id="addLanguage" class="second">+ Add language</button>
+  <small>Up to ${maxDubs} dub languages, each with its own color. After you add your addons, this lists the languages found in their streams for a few anime. Some may only be subtitles.</small>
   <p id="languageNote" role="status" hidden></p>
 
   <label for="mode">In the Stremio episode dropdown</label>
@@ -135,7 +169,7 @@ export const page = (version, languages) => `<!doctype html>
     <option value="split">Anime Sub and Anime Dub, so I can pick one</option>
     <option value="all">One entry with everything labeled</option>
   </select>
-  <small id="modeNote">Stremio shows one dropdown entry per addon, so this installs two. Each shows only streams with a matching label, for anime only, with ready to play streams on top. A file with both Japanese and dub audio is in each one, and you pick the audio track in the player. Keep your other addons for everything else.</small>
+  <small id="modeNote">Stremio shows one dropdown entry per addon, so this installs two. Each shows only streams with a matching label, for anime only, with ready to play streams on top. All your dub languages are in Anime Dub. A file with both Japanese and dub audio is in each one, and you pick the audio track in the player. Keep your other addons for everything else.</small>
 
   <div id="allOnly">
   <label for="first">Show first</label>
@@ -215,20 +249,118 @@ export const page = (version, languages) => `<!doctype html>
     });
   }
 
-  const COMMON = [...$("language").options].map((item) => item.value);
+  const COMMON = ${JSON.stringify(languages)};
+  const DOTS = ${JSON.stringify(dots)};
+  const MAX_DUBS = ${maxDubs};
   const SAMPLES = ["tt2560140:1:1", "tt33258199:1:6", "tt28306749:1:1"];
 
-  function drawLanguages(pick) {
-    const picked = pick || $("language").value;
+  let sub = "yellow";
+  let dubs = [["English", "purple"]];
+
+  const dot = (color) => {
+    const item = document.createElement("span");
+    item.className = "dot " + color;
+    return item;
+  };
+
+  const colors = () => [sub, ...dubs.map(([, color]) => color)];
+  const setColor = (i, color) => { if (i) dubs[i - 1][1] = color; else sub = color; };
+
+  function languageNames() {
     const found = new Set(list.filter((item) => item.on).flatMap((item) => item.languages || []));
     found.delete("English");
-    const names = found.size ? [...found].sort() : COMMON.slice(1);
-    if (picked !== "English" && !names.includes(picked)) names.push(picked);
-    $("language").textContent = "";
-    ["English", ...names].forEach((name) => $("language").append(new Option(name, name)));
-    $("language").value = picked;
-    showLanguage();
+    const names = found.size ? [...found] : COMMON.slice(1);
+    return ["English", ...new Set([...names, ...dubs.map(([name]) => name).filter((name) => name !== "English")].sort())];
   }
+
+  // Row 0 is Sub. Every dub language has its own row after it.
+  function labelRow(name, i) {
+    const row = document.createElement("div");
+    row.className = "kind";
+    const color = colors()[i];
+    const title = i ? name + " Dub" : "Sub";
+
+    const swatches = document.createElement("div");
+    swatches.className = "swatches";
+    swatches.hidden = true;
+    Object.keys(DOTS).forEach((item) => {
+      const button = document.createElement("button");
+      button.title = item[0].toUpperCase() + item.slice(1);
+      button.setAttribute("aria-label", button.title);
+      button.setAttribute("aria-pressed", item === color);
+      button.append(dot(item));
+      button.onclick = () => {
+        // A color that is already in use trades places, so no two labels look the same.
+        const other = colors().indexOf(item);
+        if (other >= 0) setColor(other, color);
+        setColor(i, item);
+        drawLanguages();
+        $("labels").children[i].querySelector(".color").focus();
+      };
+      swatches.append(button);
+    });
+
+    const pick = document.createElement("button");
+    pick.className = "color second";
+    pick.title = "Change color";
+    pick.setAttribute("aria-label", title + " color, " + color);
+    pick.setAttribute("aria-expanded", "false");
+    pick.append(dot(color));
+    pick.onclick = () => {
+      swatches.hidden = !swatches.hidden;
+      pick.setAttribute("aria-expanded", String(!swatches.hidden));
+    };
+
+    const kind = document.createElement("strong");
+    kind.textContent = i ? "Dub" : "Sub";
+    row.append(pick, kind);
+    if (!i) {
+      const about = document.createElement("span");
+      about.textContent = "Japanese audio";
+      row.append(about);
+    } else {
+      const select = document.createElement("select");
+      select.setAttribute("aria-label", "Dub language " + i);
+      languageNames().filter((item) => item === name || !dubs.some(([used]) => used === item)).forEach((item) => select.append(new Option(item, item)));
+      select.value = name;
+      select.onchange = () => {
+        dubs[i - 1][0] = select.value;
+        drawLanguages();
+        $("labels").children[i].querySelector("select").focus();
+      };
+      row.append(select);
+    }
+    if (dubs.length > 1 && i) {
+      const remove = document.createElement("button");
+      remove.className = "remove second";
+      remove.textContent = "Remove";
+      remove.setAttribute("aria-label", "Remove " + title);
+      remove.onclick = () => { dubs.splice(i - 1, 1); drawLanguages(); $("addLanguage").focus(); };
+      row.append(remove);
+    }
+    row.append(swatches);
+    return row;
+  }
+
+  function drawLanguages() {
+    $("labels").replaceChildren(...["", ...dubs.map(([name]) => name)].map(labelRow));
+    $("addLanguage").hidden = dubs.length >= MAX_DUBS || languageNames().length <= dubs.length;
+    $("leadSub").replaceChildren(dot(sub));
+    $("leadDub").replaceChildren(dot(dubs[0][1]));
+    const names = dubs.map(([name]) => name);
+    $("shown").textContent = names.join(", ");
+    drawInstalls();
+    if (tested) $("previewNote").textContent = "Press Test my addons again to see your changed settings.";
+    else drawExample();
+  }
+
+  $("addLanguage").onclick = () => {
+    const name = languageNames().find((item) => !dubs.some(([used]) => used === item));
+    const color = ["green", "blue", "orange", "red", "purple", "yellow", "brown", "black"].find((item) => !colors().includes(item));
+    dubs.push([name, color]);
+    drawLanguages();
+    $("labels").lastChild.querySelector("select").focus();
+  };
 
   // Asks each new addon for a few anime and collects the languages it names.
   async function readLanguages(progress) {
@@ -448,7 +580,7 @@ export const page = (version, languages) => `<!doctype html>
   function setup(only) {
     const addons = list.filter((item) => item.on).map((item) => item.url);
     if (!addons.length) { say("Pick at least one addon first."); return null; }
-    return encode({ addons, first: $("first").value, hideOther: $("hideOther").checked, hideUnknown: $("hideUnknown").checked, checkAudio: true, checkAll: $("checkAll").checked, split: $("mode").value === "split", only, language: $("language").value });
+    return encode({ addons, first: $("first").value, hideOther: $("hideOther").checked, hideUnknown: $("hideUnknown").checked, checkAudio: true, checkAll: $("checkAll").checked, split: $("mode").value === "split", only, sub, dubs });
   }
 
   async function checked(only) {
@@ -564,6 +696,23 @@ export const page = (version, languages) => `<!doctype html>
     }
   }
 
+  let tested = false;
+
+  function drawExample() {
+    const name = ([language]) => (language === "English" && dubs.length === 1 ? "Dub" : language + " Dub");
+    const one = "Twisted-Wonderland S01E01 1080p";
+    drawPreview([
+      { name: "Anime Sub", streams: [
+        { name: DOTS[sub] + " Sub ✓ | [TB⚡] Comet 1080p", text: one + " WEB-DL\\n💾 1.0 GB" },
+        { name: DOTS[sub] + " Sub | Torrentio 1080p", text: one + " [Multi-Subs]\\n💾 1.4 GB" }
+      ] },
+      { name: "Anime Dub", streams: [
+        ...dubs.map((item) => ({ name: DOTS[item[1]] + " " + name(item) + " ✓ | [TB⚡] Comet 1080p", text: one + " [Dual-Audio]\\n💾 1.0 GB\\nAudio: " + item[0] + ", also Japanese" })),
+        { name: DOTS[dubs[0][1]] + " " + name(dubs[0]) + "? | Torrentio 720p", text: "Twisted-Wonderland S01E01 720p\\n💾 500 MB" }
+      ] }
+    ]);
+  }
+
   function drawInstalls() {
     const split = $("mode").value === "split";
     $("modeNote").hidden = !split;
@@ -573,11 +722,7 @@ export const page = (version, languages) => `<!doctype html>
       const box = document.createElement("div");
       box.className = "install";
       const title = document.createElement("h3");
-      ["sub", "dub"].filter((kind) => !only || kind === only).forEach((kind) => {
-        const dot = document.createElement("span");
-        dot.className = "dot " + kind;
-        title.append(dot);
-      });
+      title.append(...colors().filter((color, i) => !only || (only === "dub") === i > 0).map(dot));
       title.append(name);
       const row = document.createElement("div");
       row.className = "buttons";
@@ -595,11 +740,6 @@ export const page = (version, languages) => `<!doctype html>
   }
   $("mode").onchange = drawInstalls;
 
-  function showLanguage() {
-    $("shown").textContent = $("language").value;
-  }
-  $("language").onchange = showLanguage;
-
   $("test").onclick = async () => {
     place = "testStatus";
     const part = await checked();
@@ -612,6 +752,7 @@ export const page = (version, languages) => `<!doctype html>
       say(data.lists.map((list) => list.name + ": " + count(list.streams.length, "stream")).join(", ") + ".");
       drawFound(data, names);
       drawPreview(data.lists);
+      tested = true;
       $("results").hidden = false;
       $("previewNote").textContent = "Your addons and settings. Playing works in Stremio, not here.";
     } catch {
@@ -627,7 +768,10 @@ export const page = (version, languages) => `<!doctype html>
       add(data.addons.map((url) => ({ name: hostOf(url), url, on: true })));
       $("mode").value = data.split || data.only ? "split" : "all";
       $("first").value = data.first || "none";
-      drawLanguages(data.language || "English");
+      if (Object.hasOwn(DOTS, data.sub)) sub = data.sub;
+      if (Array.isArray(data.dubs) && data.dubs.length) dubs = data.dubs.map(([name, color]) => [String(name), Object.hasOwn(DOTS, color) ? color : "purple"]).slice(0, MAX_DUBS);
+      else if (data.language) dubs = [[data.language, "purple"]];
+      drawLanguages();
       readNames();
       readLanguages();
       $("hideOther").checked = data.hideOther === true;
@@ -636,18 +780,7 @@ export const page = (version, languages) => `<!doctype html>
     } catch {}
   }
 
-  drawInstalls();
-  showLanguage();
-  drawPreview([
-    { name: "Anime Sub", streams: [
-      { name: "🟡 Sub ✓ | [TB⚡] Comet 1080p", text: "Twisted-Wonderland S01E01 1080p WEB-DL\\n💾 1.0 GB" },
-      { name: "🟡 Sub | Torrentio 1080p", text: "Twisted-Wonderland S01E01 1080p [Multi-Subs]\\n💾 1.4 GB" }
-    ] },
-    { name: "Anime Dub", streams: [
-      { name: "🟣 Dub ✓ | [TB⚡] Comet 1080p", text: "Twisted-Wonderland S01E01 1080p [Dual-Audio]\\n💾 1.0 GB\\nAudio: English, also Japanese" },
-      { name: "🟣 Dub? | Torrentio 720p", text: "Twisted-Wonderland S01E01 720p\\n💾 500 MB" }
-    ] }
-  ]);
+  drawLanguages();
 
   // Picks the sign in back up if the page was refreshed while waiting.
   const waiting = readWaiting();

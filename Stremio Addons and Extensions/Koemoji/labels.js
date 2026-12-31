@@ -86,11 +86,16 @@ const DUAL_TAG = /\bDUAL\b/;
 const DUB = /\b(dub|dubs|dubbed)\b/i;
 const SUB = /\b(e|eng|multi|tri|soft|hard)?[ -]*(sub|subs|subbed|subtitle|subtitles|subtitled)\b/i;
 
-export const KINDS = {
-  sub: "🟡 Sub",
-  dub: "🟣 Dub",
-  both: "🟡🟣 Sub + Dub",
-  other: "⚪"
+// Stremio only shows text, so the dots are emoji. White is kept for other languages.
+export const DOTS = {
+  yellow: "🟡",
+  purple: "🟣",
+  green: "🟢",
+  blue: "🔵",
+  orange: "🟠",
+  red: "🔴",
+  brown: "🟤",
+  black: "⚫"
 };
 
 function linkText(url) {
@@ -103,19 +108,30 @@ function linkText(url) {
   }
 }
 
-export function releaseText(stream) {
+// Every dub language asks the same things about a stream, so each answer is worked out once.
+function once(read) {
+  const known = new WeakMap();
+  return (stream) => {
+    if (!known.has(stream)) known.set(stream, read(stream));
+    return known.get(stream);
+  };
+}
+
+export const releaseText = once((stream) => {
   const hints = stream.behaviorHints || {};
   return [stream.name, stream.title, stream.description, hints.filename, linkText(stream.url)]
     .filter((part) => typeof part === "string")
     .join("\n")
     .replace(/[._]+/g, " ");
-}
+});
 
-function classifyEnglish(stream) {
+const foreignOf = once((stream) => foreignIn(releaseText(stream)));
+
+const classifyEnglish = once((stream) => {
   const text = releaseText(stream);
   const english = ENGLISH.test(text);
   const japanese = JAPANESE.test(text);
-  const foreign = foreignIn(text);
+  const foreign = foreignOf(stream);
   const dual = DUAL.test(text) || DUAL_TAG.test(text);
   const dub = DUB.test(text) || DUB_GROUPS.test(text);
   const sub = SUB.test(text);
@@ -139,9 +155,9 @@ function classifyEnglish(stream) {
   if (SUB_GROUPS.test(text) || (japanese && !english)) return { kind: "sub", sure: false };
   // An English tag can mean English audio or English subtitles, so it gets no label.
   return { kind: "unknown", sure: false };
-}
+});
 
-export function hashOf(stream) {
+export const hashOf = once((stream) => {
   if (stream.infoHash) return stream.infoHash.toLowerCase();
   const hints = stream.behaviorHints || {};
   let path = "";
@@ -150,7 +166,7 @@ export function hashOf(stream) {
   } catch {}
   const match = `${hints.bingeGroup || ""} ${path}`.match(/(?:^|[^0-9a-f])([0-9a-f]{40})(?![0-9a-f])/i);
   return match ? match[1].toLowerCase() : null;
-}
+});
 
 function fileOf(stream) {
   const name = stream.behaviorHints && stream.behaviorHints.filename;
@@ -201,7 +217,7 @@ export function languagesOf(streams) {
 function classifyOther(stream, language) {
   const text = releaseText(stream);
   const base = classifyEnglish(stream);
-  const foreign = foreignIn(text);
+  const foreign = foreignOf(stream);
   const named = foreign.includes(language) || (language === "Russian" && RUSSIAN_GROUPS.test(text));
   const others = foreign.filter((name) => name !== language).length;
   const english = ENGLISH.test(text);
@@ -247,7 +263,7 @@ export function classifyAll(streams, extra = [], language = "English") {
     remember(releases, hashOf(stream), result);
     remember(files, fileOf(stream), result);
     const size = sizeOf(stream);
-    if (size) sizes.set(size, (sizes.get(size) || new Set()).add(labelText(result)));
+    if (size) sizes.set(size, (sizes.get(size) || new Set()).add(`${result.kind} ${result.language || ""}`));
     if (size) sizes.set(`${size} result`, result);
   });
   return streams.map((stream, i) => {
@@ -265,13 +281,44 @@ export function classifyAll(streams, extra = [], language = "English") {
   });
 }
 
+// One result per dub language goes in, and one result that lists every dub found comes out.
+function combine(results) {
+  const hits = results.filter(({ kind }) => kind === "dub" || kind === "both");
+  if (!hits.length) return results.find(({ kind }) => kind !== "unknown") || results[0];
+  return {
+    ...hits[0],
+    kind: hits.some(({ kind }) => kind === "both") ? "both" : "dub",
+    sure: hits.some(({ sure }) => sure),
+    dubs: hits.map(({ dub, sure }) => ({ language: dub, sure }))
+  };
+}
+
+export function classifyDubs(streams, extra, languages) {
+  const lists = languages.map((language) => classifyAll(streams, extra, language));
+  return streams.map((stream, i) => combine(lists.map((list) => list[i])));
+}
+
+export function dubsFromAudio(tracks, languages) {
+  const results = languages.map((language) => fromAudio(tracks, language));
+  return results.includes(null) ? null : combine(results);
+}
+
 // Streams with nothing to go on get no label.
-export function labelText(result) {
+// sub is the color for Sub, and dubs holds the picked languages as [language, color].
+export function labelText(result, sub, dubs) {
+  const mark = (sure) => (result.checked ? " ✓" : sure ? "" : "?");
   if (result.kind === "unknown") return "";
-  const dub = result.dub && result.dub !== "English" ? `${result.dub} Dub` : "Dub";
-  const base = result.kind === "other" ? `${KINDS.other} ${result.language}` : KINDS[result.kind].replace("Dub", dub);
-  if (result.checked) return `${base} ✓`;
-  return result.sure ? base : `${base}?`;
+  if (result.kind === "other") return `⚪ ${result.language}${mark(result.sure)}`;
+  if (result.kind === "sub") return `${DOTS[sub]} Sub${mark(result.sure)}`;
+
+  const parts = result.dubs.map(({ language, sure }) => {
+    const name = language === "English" && dubs.length === 1 ? "Dub" : `${language} Dub`;
+    return { dot: DOTS[dubs.find(([item]) => item === language)[1]], name, sure };
+  });
+  if (result.kind === "both" && dubs.length === 1) return `${DOTS[sub]}${parts[0].dot} Sub + ${parts[0].name}${mark(result.sure)}`;
+  const text = parts.map(({ dot, name, sure }) => `${dot} ${name}${sure ? "" : "?"}`);
+  if (result.kind === "both") text.unshift(`${DOTS[sub]} Sub`);
+  return text.join(" + ") + (result.checked ? " ✓" : "");
 }
 
 // Turns the audio tracks inside the video into a label, or null when they carry no language.
