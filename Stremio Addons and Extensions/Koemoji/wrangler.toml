@@ -1,0 +1,12 @@
+name = "chimera-sub-dub"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[observability]
+enabled = false
+
+# Lets the addon split a long audio check into small runs of itself.
+[[services]]
+binding = "SELF"
+service = "chimera-sub-dub"
